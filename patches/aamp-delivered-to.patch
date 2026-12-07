@@ -1,0 +1,11 @@
+diff --git a/packages/sdks/nodejs/src/jmap-push.ts b/packages/sdks/nodejs/src/jmap-push.ts
+index e9ec1ba..f9b68c4 100644
+--- a/packages/sdks/nodejs/src/jmap-push.ts
++++ b/packages/sdks/nodejs/src/jmap-push.ts
+@@ -416,3 +416,5 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+     const fromAddr = email.from?.[0]?.email ?? ''
+-    const toAddr = email.to?.[0]?.email ?? ''
++    const deliveredToHeader = headerMap['delivered-to'] ?? ''
++    const deliveredTo = deliveredToHeader.match(/<([^>]+)>/)?.[1]?.trim() || deliveredToHeader.trim()
++    const toAddr = deliveredTo || email.to?.[0]?.email || ''
+     const messageId = email.messageId?.[0] ?? email.id

@@ -1,0 +1,3 @@
+[submodule "vendor/aamp"]
+	path = vendor/aamp
+	url = https://github.com/larksuite/aamp.git

@@ -1,0 +1,29 @@
+{
+  "name": "@ami/dsh-aamp-adapter",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "license": "MIT",
+  "dependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-agent": "^0.1.0-rc.6",
+    "@deepseek-ai/dsh-agent-preset-registry": "^0.1.7-alpha.1",
+    "@deepseek-ai/dsh-api-session-controller": "^0.1.2-alpha.2",
+    "@deepseek-ai/dsh-brand": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-credentials": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-llm": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-permission-presets": "^0.0.1-rc.3",
+    "@deepseek-ai/dsh-session": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-storage-domain": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-workspace": "^0.0.1-rc.1",
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "aamp-sdk": "file:../../vendor/aamp/packages/sdks/nodejs",
+    "imapflow": "2.3.0",
+    "mailparser": "3.9.37",
+    "nodemailer": "6.10.1",
+    "zod": "4.4.3"
+  }
+}

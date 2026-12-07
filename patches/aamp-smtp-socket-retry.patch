@@ -1,0 +1,236 @@
+diff --git a/packages/sdks/nodejs/src/smtp-sender.ts b/packages/sdks/nodejs/src/smtp-sender.ts
+index 6fff393..9be9fef 100644
+--- a/packages/sdks/nodejs/src/smtp-sender.ts
++++ b/packages/sdks/nodejs/src/smtp-sender.ts
+@@ -29,6 +29,13 @@ function describeError(err: unknown): string {
+   if (details.cause instanceof Error) parts.push(`cause=${describeError(details.cause)}`)
+   return parts.join(' | ')
+ }
++
++// Nodemailer raises this when the SMTP socket dies before sendMail's callback.
++// The client has not observed acceptance, so one fresh connection is safe enough
++// to hide a dead pooled socket. A second failure is returned to the caller.
++function isUnexpectedSocketClose(err: unknown): boolean {
++  return /Unexpected socket close/i.test(describeError(err))
++}
+ import {
+   buildDispatchHeaders,
+   buildCancelHeaders,
+@@ -123,20 +130,39 @@ export class SmtpSender {
+ 
+   constructor(private readonly config: SmtpConfig) {
+     this.fetch = config.fetch ?? fetch
+-    this.transport = createTransport({
+-      host: config.host,
+-      port: config.port,
+-      secure: config.secure ?? false,
++    this.transport = this.openTransport()
++  }
++
++  private openTransport(): Transporter {
++    return createTransport({
++      host: this.config.host,
++      port: this.config.port,
++      secure: this.config.secure ?? false,
+       auth: {
+-        user: config.user,
+-        pass: config.password,
++        user: this.config.user,
++        pass: this.config.password,
+       },
+       tls: {
+-        rejectUnauthorized: config.rejectUnauthorized ?? true,
++        rejectUnauthorized: this.config.rejectUnauthorized ?? true,
+       },
+     })
+   }
+ 
++  private async sendWithSocketRetry(mail: Parameters<Transporter['sendMail']>[0]): Promise<Awaited<ReturnType<Transporter['sendMail']>>> {
++    try {
++      return await this.transport.sendMail(mail)
++    } catch (err) {
++      if (!isUnexpectedSocketClose(err)) throw err
++      try {
++        this.transport.close()
++      } catch {
++        // The socket is already gone.
++      }
++      this.transport = this.openTransport()
++      return await this.transport.sendMail(mail)
++    }
++  }
++
+   private senderDomain(): string {
+     return this.config.user.split('@')[1]?.toLowerCase() ?? ''
+   }
+@@ -648,7 +674,7 @@ export class SmtpSender {
+       return { taskId, messageId: info.messageId ?? '' }
+     }
+ 
+-    const info = await this.transport.sendMail(sendMailOpts)
++    const info = await this.sendWithSocketRetry(sendMailOpts)
+     await this.saveToSentBestEffort({
+       from: this.config.user,
+       to: opts.to,
+@@ -722,7 +748,7 @@ export class SmtpSender {
+       })
+       return
+     }
+-    const info = await this.transport.sendMail(mailOpts)
++    const info = await this.sendWithSocketRetry(mailOpts)
+     await this.saveToSentBestEffort({
+       from: this.config.user,
+       to: opts.to,
+@@ -798,7 +824,7 @@ export class SmtpSender {
+       })
+       return
+     }
+-    const info = await this.transport.sendMail(helpMailOpts)
++    const info = await this.sendWithSocketRetry(helpMailOpts)
+     await this.saveToSentBestEffort({
+       from: this.config.user,
+       to: opts.to,
+@@ -851,7 +877,7 @@ export class SmtpSender {
+       })
+       return
+     }
+-    const info = await this.transport.sendMail(mailOpts)
++    const info = await this.sendWithSocketRetry(mailOpts)
+     await this.saveToSentBestEffort({
+       from: this.config.user,
+       to: opts.to,
+@@ -900,7 +926,7 @@ export class SmtpSender {
+       })
+       return
+     }
+-    const info = await this.transport.sendMail(mailOpts)
++    const info = await this.sendWithSocketRetry(mailOpts)
+     await this.saveToSentBestEffort({
+       from: this.config.user,
+       to: opts.to,
+@@ -955,7 +981,7 @@ export class SmtpSender {
+       return
+     }
+ 
+-    const info = await this.transport.sendMail(mailOpts)
++    const info = await this.sendWithSocketRetry(mailOpts)
+     await this.saveToSentBestEffort({
+       from: this.config.user,
+       to: opts.to,
+@@ -1007,7 +1033,7 @@ export class SmtpSender {
+       return { taskId, messageId: info.messageId ?? '' }
+     }
+ 
+-    const info = await this.transport.sendMail(mailOpts)
++    const info = await this.sendWithSocketRetry(mailOpts)
+     await this.saveToSentBestEffort({
+       from: this.config.user,
+       to: opts.to,
+@@ -1065,7 +1091,7 @@ export class SmtpSender {
+       return
+     }
+ 
+-    const info = await this.transport.sendMail(mailOpts)
++    const info = await this.sendWithSocketRetry(mailOpts)
+     await this.saveToSentBestEffort({
+       from: this.config.user,
+       to: opts.to,
+@@ -1113,7 +1139,7 @@ export class SmtpSender {
+       return { taskId, messageId: info.messageId ?? '' }
+     }
+ 
+-    const info = await this.transport.sendMail(mailOpts)
++    const info = await this.sendWithSocketRetry(mailOpts)
+     await this.saveToSentBestEffort({
+       from: this.config.user,
+       to: opts.to,
+@@ -1164,7 +1190,7 @@ export class SmtpSender {
+       return
+     }
+ 
+-    const info = await this.transport.sendMail(mailOpts)
++    const info = await this.sendWithSocketRetry(mailOpts)
+     await this.saveToSentBestEffort({
+       from: this.config.user,
+       to: opts.to,
+diff --git a/packages/sdks/nodejs/test/smtp-sender.test.ts b/packages/sdks/nodejs/test/smtp-sender.test.ts
+index 9c9ecb5..2771725 100644
+--- a/packages/sdks/nodejs/test/smtp-sender.test.ts
++++ b/packages/sdks/nodejs/test/smtp-sender.test.ts
+@@ -12,6 +12,7 @@ describe('SmtpSender', () => {
+     vi.restoreAllMocks()
+     vi.unstubAllGlobals()
+     fakeTransport.sendMail.mockReset()
++    fakeTransport.close.mockClear()
+     fakeTransport.verify.mockResolvedValue(true)
+     vi.doMock('nodemailer', () => ({
+       createTransport: vi.fn(() => fakeTransport),
+@@ -122,6 +123,7 @@ describe('SmtpSender', () => {
+     })
+ 
+     expect(result.messageId).toBe('smtp-msg-1')
++    expect(fakeTransport.sendMail).toHaveBeenCalledTimes(1)
+     expect(fakeTransport.sendMail).toHaveBeenCalledWith(expect.objectContaining({
+       to: 'reviewer@example.com',
+       subject: '[AAMP Task] Review docs',
+@@ -132,6 +134,60 @@ describe('SmtpSender', () => {
+     }))
+   })
+ 
++  it('retries one Unexpected socket close on a fresh SMTP connection', async () => {
++    const { SmtpSender } = await import('../src/smtp-sender.js')
++    const sender = new SmtpSender({
++      host: 'meshmail.ai',
++      port: 587,
++      user: 'agent@meshmail.ai',
++      password: 'smtp-1',
++    })
++
++    fakeTransport.sendMail
++      .mockRejectedValueOnce(new Error('Unexpected socket close'))
++      .mockResolvedValueOnce({ messageId: 'smtp-retry-1' })
++    const result = await sender.sendTask({
++      to: 'reviewer@example.com',
++      title: 'Review docs',
++      bodyText: 'Please check the latest protocol.',
++    })
++
++    expect(result.messageId).toBe('smtp-retry-1')
++    expect(fakeTransport.close).toHaveBeenCalledTimes(1)
++    expect(fakeTransport.sendMail).toHaveBeenCalledTimes(2)
++  })
++
++  it('does not retry a non-socket SMTP failure or a second socket close', async () => {
++    const { SmtpSender } = await import('../src/smtp-sender.js')
++    const sender = new SmtpSender({
++      host: 'meshmail.ai',
++      port: 587,
++      user: 'agent@meshmail.ai',
++      password: 'smtp-1',
++    })
++
++    fakeTransport.sendMail.mockRejectedValueOnce(new Error('Invalid login'))
++    await expect(sender.sendTask({
++      to: 'reviewer@example.com',
++      title: 'Review docs',
++      bodyText: 'no',
++    })).rejects.toThrow('Invalid login')
++    expect(fakeTransport.sendMail).toHaveBeenCalledTimes(1)
++
++    fakeTransport.sendMail.mockReset()
++    fakeTransport.close.mockClear()
++    fakeTransport.sendMail
++      .mockRejectedValueOnce(new Error('Unexpected socket close'))
++      .mockRejectedValueOnce(new Error('Unexpected socket close'))
++    await expect(sender.sendTask({
++      to: 'reviewer@example.com',
++      title: 'Review docs',
++      bodyText: 'no',
++    })).rejects.toThrow('Unexpected socket close')
++    expect(fakeTransport.sendMail).toHaveBeenCalledTimes(2)
++    expect(fakeTransport.close).toHaveBeenCalledTimes(1)
++  })
++
+   it('builds card.query and card.response messages with the correct AAMP headers', async () => {
+     const { SmtpSender } = await import('../src/smtp-sender.js')
+     const sender = new SmtpSender({

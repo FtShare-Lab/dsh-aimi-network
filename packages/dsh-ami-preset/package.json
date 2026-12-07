@@ -1,0 +1,18 @@
+{
+  "name": "@ami/dsh-ami-preset",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json",
+    "./skills/*": "./skills/*"
+  },
+  "files": [
+    "src",
+    "skills"
+  ],
+  "license": "MIT"
+}

@@ -1,0 +1,28 @@
+# Optional dsh profile patch. Keep model, port and permission choices in the
+# user's dsh profile; the 艾米网络 bundle only provides its own plugin settings.
+- insert:
+    - id: ami-dsh-aamp-adapter
+      name: '@ami/dsh-ami-bundle'
+      config:
+        email: ''
+        mailProvider: auto
+        mailAuthMode: auto
+        mailReceiveProtocol: auto
+        baseUrl: ''
+        smtpHost: ''
+        tlsRejectUnauthorized: true
+        imapHost: ''
+        imapPort: 993
+        imapSecure: true
+        imapMailbox: INBOX
+        oauthProvider: gmail
+        oauthClientId: ''
+        oauthAuthorizationUrl: ''
+        oauthTokenUrl: ''
+        oauthRevokeUrl: ''
+        oauthUserInfoUrl: ''
+        oauthScopes: ''
+        oauthRedirectUri: ''
+        oauthClientSecretRef: AMI_MAIL_OAUTH_CLIENT_SECRET
+        oauthTokenRef: AMI_MAIL_OAUTH_TOKEN
+        passwordRef: AMI_MAIL_PASSWORD

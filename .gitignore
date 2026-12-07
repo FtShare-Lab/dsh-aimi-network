@@ -1,0 +1,12 @@
+node_modules/
+vendor/aamp/packages/sdks/nodejs/node_modules/
+vendor/aamp/packages/sdks/nodejs/dist/
+*.log
+.env
+
+# Test code and development-only documentation
+**/test/
+**/tests/
+**/dev-docs/
+__pycache__/
+*.py[cod]

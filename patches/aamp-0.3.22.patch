@@ -1,0 +1,474 @@
+diff --git a/packages/sdks/nodejs/src/client.ts b/packages/sdks/nodejs/src/client.ts
+index 5e2041f..997ecc6 100644
+--- a/packages/sdks/nodejs/src/client.ts
++++ b/packages/sdks/nodejs/src/client.ts
+@@ -280,6 +280,8 @@ export class AampClient extends TinyEmitter<AampClientEvents> {
+     // Auto-ACK: when a task.dispatch is received, automatically send an ACK back
+     this.jmapClient.on('_autoAck', async ({ to, taskId, messageId }: { to: string; taskId: string; messageId: string }) => {
+       try {
++        const gate = (this as { shouldSendAck?: (payload: { messageId?: string }) => boolean }).shouldSendAck
++        if (gate && gate({ messageId }) === false) return
+         await this.smtpSender.sendAck({ to, taskId, inReplyTo: messageId })
+       } catch (err) {
+         console.warn(`[AAMP] Failed to send ACK for task ${taskId}: ${(err as Error).message}`)
+diff --git a/packages/sdks/nodejs/src/jmap-push.ts b/packages/sdks/nodejs/src/jmap-push.ts
+index feca4d8..9762b74 100644
+--- a/packages/sdks/nodejs/src/jmap-push.ts
++++ b/packages/sdks/nodejs/src/jmap-push.ts
+@@ -115,6 +115,13 @@ function shouldRetryBlobDownload(status: number): boolean {
+   return status === 404 || status === 429 || status === 503
+ }
+ 
++// One immediate retry for a reset connection. POST is not idempotent in general,
++// but every jmapCall in this client is a read (query / get / changes).
++function isRetryableJmapTransportError(err: unknown): boolean {
++  const text = err instanceof Error ? describeError(err) : String(err)
++  return /\bECONNRESET\b|other side closed/i.test(text)
++}
++
+ function rewriteUrlToConfiguredOrigin(rawUrl: string, configuredBaseUrl: string): string {
+   const parsed = new URL(rawUrl)
+   const configured = new URL(configuredBaseUrl)
+@@ -128,6 +135,7 @@ function rewriteUrlToConfiguredOrigin(rawUrl: string, configuredBaseUrl: string)
+ 
+ const SESSION_FETCH_MAX_ATTEMPTS = 3
+ const SESSION_FETCH_RETRY_BASE_DELAY_MS = 250
++const WS_HANDSHAKE_TIMEOUT_MS = 10_000
+ 
+ type JmapPushEvents = {
+   'task.dispatch': (task: TaskDispatch) => void
+@@ -154,6 +162,7 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+   private pollTimer: NodeJS.Timeout | null = null
+   private pingTimer: NodeJS.Timeout | null = null
+   private safetySyncTimer: NodeJS.Timeout | null = null
++  private handshakeTimer: NodeJS.Timeout | null = null
+   private readonly seenMessageIds = new Set<string>()
+   private connected = false
+   private pollingActive = false
+@@ -217,9 +226,11 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+       clearInterval(this.safetySyncTimer)
+       this.safetySyncTimer = null
+     }
++    this.clearHandshakeTimer()
+     if (this.ws) {
+-      this.ws.close()
++      const ws = this.ws
+       this.ws = null
++      ws.close()
+     }
+     this.connected = false
+     this.pollingActive = false
+@@ -275,6 +286,17 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+    */
+   private async jmapCall(
+     methods: Array<[string, Record<string, unknown>, string]>,
++  ): Promise<JmapMethodResponse> {
++    try {
++      return await this.performJmapCall(methods)
++    } catch (err) {
++      if (!isRetryableJmapTransportError(err)) throw err
++      return await this.performJmapCall(methods)
++    }
++  }
++
++  private async performJmapCall(
++    methods: Array<[string, Record<string, unknown>, string]>,
+   ): Promise<JmapMethodResponse> {
+     if (!this.session) throw new Error('No JMAP session')
+ 
+@@ -392,7 +414,9 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+     }
+ 
+     const fromAddr = email.from?.[0]?.email ?? ''
+-    const toAddr = email.to?.[0]?.email ?? ''
++    const deliveredToHeader = headerMap['delivered-to'] ?? ''
++    const deliveredTo = deliveredToHeader.match(/<([^>]+)>/)?.[1]?.trim() || deliveredToHeader.trim()
++    const toAddr = deliveredTo || email.to?.[0]?.email || ''
+     const messageId = email.messageId?.[0] ?? email.id
+ 
+     if (this.seenMessageIds.has(messageId)) return
+@@ -577,15 +601,20 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+       .replace(/^https:\/\//, 'wss://')
+       .replace(/^http:\/\//, 'ws://')
+ 
+-    this.ws = new WebSocket(stalwartWsUrl, 'jmap', {
++    const ws = new WebSocket(stalwartWsUrl, 'jmap', {
+       headers: {
+         Authorization: this.getAuthHeader(),
+       },
+       perMessageDeflate: false,
+       rejectUnauthorized: this.rejectUnauthorized,
++      handshakeTimeout: WS_HANDSHAKE_TIMEOUT_MS,
+     })
++    this.ws = ws
++    this.armHandshakeTimer(ws)
+ 
+-    this.ws.on('unexpected-response', (_req, res) => {
++    ws.on('unexpected-response', (_req, res) => {
++      if (this.ws !== ws) return
++      this.clearHandshakeTimer()
+       this.connecting = false
+       const headerSummary = Object.entries(res.headers)
+         .map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : (value ?? '')}`)
+@@ -600,8 +629,14 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+       this.scheduleReconnect()
+     })
+ 
+-    this.ws.on('open', () => {
++    ws.on('open', () => {
++      if (this.ws !== ws) {
++        ws.terminate()
++        return
++      }
++      this.clearHandshakeTimer()
+       void this.handleWebSocketOpen().catch((err) => {
++        if (this.ws !== ws) return
+         const reason = `websocket open initialization failed: ${(err as Error).message}`
+         this.connecting = false
+         this.connected = false
+@@ -613,11 +648,12 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+       })
+     })
+ 
+-    this.ws.on('pong', () => {
++    ws.on('pong', () => {
+       // Receiving pong confirms the upstream and LB path are still alive.
+     })
+ 
+-    this.ws.on('message', async (rawData: WebSocket.RawData) => {
++    ws.on('message', async (rawData: WebSocket.RawData) => {
++      if (this.ws !== ws) return
+       try {
+         const msg = JSON.parse(rawData.toString()) as {
+           '@type': string
+@@ -631,7 +667,9 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+       }
+     })
+ 
+-    this.ws.on('close', (code, reason) => {
++    ws.on('close', (_code, reason) => {
++      if (this.ws !== ws) return
++      this.clearHandshakeTimer()
+       this.connecting = false
+       this.connected = false
+       this.stopPingHeartbeat()
+@@ -644,14 +682,53 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+       }
+     })
+ 
+-    this.ws.on('error', (err) => {
++    ws.on('error', (err) => {
++      if (this.ws !== ws) return
++      this.clearHandshakeTimer()
+       this.connecting = false
+       this.stopPingHeartbeat()
+-      this.startPolling(err.message)
++      const reason = err.message === 'Opening handshake has timed out' ? 'ws handshake timeout' : err.message
++      this.startPolling(reason)
+       this.emit('error', err)
++      // `ws` emits close after this error, and close schedules the reconnect.
++      // A handshake timeout that never reaches close still has to unblock connect().
++      if (reason === 'ws handshake timeout') this.scheduleReconnect()
+     })
+   }
+ 
++  private clearHandshakeTimer(): void {
++    if (this.handshakeTimer) {
++      clearTimeout(this.handshakeTimer)
++      this.handshakeTimer = null
++    }
++  }
++
++  private armHandshakeTimer(ws: WebSocket): void {
++    this.clearHandshakeTimer()
++    this.handshakeTimer = setTimeout(() => {
++      this.handshakeTimer = null
++      this.onHandshakeTimeout(ws)
++    }, WS_HANDSHAKE_TIMEOUT_MS)
++  }
++
++  /**
++   * A handshake that never completes leaves `connecting` true, and connect()
++   * then refuses every later attempt. Abort that socket and fall back to polling.
++   */
++  private onHandshakeTimeout(ws: WebSocket): void {
++    if (!this.running || !this.connecting || this.ws !== ws) return
++    this.connecting = false
++    this.stopPingHeartbeat()
++    this.ws = null
++    this.startPolling('ws handshake timeout')
++    this.scheduleReconnect()
++    try {
++      ws.terminate()
++    } catch {
++      // The socket may already be closing.
++    }
++  }
++
+   private startPingHeartbeat(): void {
+     if (this.pingTimer) {
+       clearInterval(this.pingTimer)
+@@ -808,6 +885,11 @@ export class JmapPushClient extends TinyEmitter<JmapPushEvents> {
+             this.processEmail(email)
+           }
+         }
++        // startPolling emits connected once on entry. A later failed poll sets the
++        // adapter error state, and only another connected event clears it.
++        if (this.running && this.pollingActive && !this.connected) {
++          this.emit('connected')
++        }
+       } catch (err) {
+         this.emit('error', new Error(`Polling fallback failed: ${(err as Error).message}`))
+       } finally {
+diff --git a/packages/sdks/nodejs/test/jmap-push-handshake.test.ts b/packages/sdks/nodejs/test/jmap-push-handshake.test.ts
+new file mode 100644
+index 0000000..e8d3aa6
+--- /dev/null
++++ b/packages/sdks/nodejs/test/jmap-push-handshake.test.ts
+@@ -0,0 +1,138 @@
++import { afterEach, describe, expect, it, vi } from 'vitest'
++
++const sockets: FakeSocket[] = []
++
++class FakeSocket {
++  opts: { handshakeTimeout?: number }
++  terminated = false
++  private readonly listeners = new Map<string, (...args: any[]) => void>()
++
++  constructor(_url: string, _protocol: string, opts: { handshakeTimeout?: number }) {
++    this.opts = opts
++    sockets.push(this)
++  }
++
++  on(event: string, cb: (...args: any[]) => void): this {
++    this.listeners.set(event, cb)
++    return this
++  }
++
++  terminate(): void {
++    this.terminated = true
++    this.listeners.get('error')?.(new Error('WebSocket was closed before the connection was established'))
++    this.listeners.get('close')?.(1006, Buffer.from(''))
++  }
++
++  close(): void {
++    this.listeners.get('close')?.(1000, Buffer.from(''))
++  }
++
++  ping(): void {}
++
++  send(): void {}
++
++  emit(event: string, ...args: unknown[]): void {
++    this.listeners.get(event)?.(...args)
++  }
++}
++
++vi.mock('ws', () => ({ default: FakeSocket }))
++
++const sessionPayload = {
++  capabilities: {},
++  accounts: { account1: { name: 'Primary', isPrimary: true, accountCapabilities: {} } },
++  primaryAccounts: { 'urn:ietf:params:jmap:mail': 'account1' },
++  username: 'agent@meshmail.ai',
++  apiUrl: 'https://meshmail.ai/jmap/',
++  downloadUrl: 'https://meshmail.ai/download/{accountId}/{blobId}/{name}',
++  uploadUrl: 'https://meshmail.ai/upload/{accountId}/',
++  eventSourceUrl: 'https://meshmail.ai/eventsource/',
++  state: 'state-1',
++}
++
++function jsonResponse(body: unknown): Response {
++  return new Response(JSON.stringify(body), {
++    status: 200,
++    headers: { 'Content-Type': 'application/json' },
++  })
++}
++
++describe('JmapPushClient websocket handshake', () => {
++  afterEach(() => {
++    sockets.length = 0
++    vi.useRealTimers()
++    vi.restoreAllMocks()
++    vi.unstubAllGlobals()
++    vi.resetModules()
++  })
++
++  function stubFetch(): void {
++    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
++      if (String(url).includes('/.well-known/jmap')) return jsonResponse(sessionPayload)
++      return jsonResponse({
++        methodResponses: [['Email/get', { state: 'state-2', list: [] }, 'g0']],
++      })
++    }))
++  }
++
++  it('aborts a hung handshake and allows another connect', async () => {
++    vi.useFakeTimers()
++    stubFetch()
++    const { JmapPushClient } = await import('../src/jmap-push.js')
++    const client = new JmapPushClient({
++      email: 'agent@meshmail.ai',
++      password: 'secret',
++      jmapUrl: 'https://meshmail.ai',
++      reconnectInterval: 5_000,
++    })
++    const errors: string[] = []
++    const disconnected = vi.fn()
++    client.on('error', (err: Error) => { errors.push(err.message) })
++    client.on('disconnected', disconnected)
++    ;(client as any).running = true
++
++    const connecting = (client as any).connect()
++    await vi.advanceTimersByTimeAsync(0)
++    await connecting
++    expect(sockets).toHaveLength(1)
++    expect(sockets[0]?.opts.handshakeTimeout).toBe(10_000)
++    expect((client as any).connecting).toBe(true)
++
++    await vi.advanceTimersByTimeAsync(10_000)
++    expect(sockets[0]?.terminated).toBe(true)
++    expect((client as any).connecting).toBe(false)
++    expect((client as any).pollingActive).toBe(true)
++    expect(errors.some(message => message.includes('ws handshake timeout'))).toBe(true)
++    expect(disconnected).not.toHaveBeenCalled()
++
++    await vi.advanceTimersByTimeAsync(5_000)
++    expect(sockets).toHaveLength(2)
++    expect((client as any).connecting).toBe(true)
++    client.stop()
++  })
++
++  it('does not time out a handshake that opens', async () => {
++    vi.useFakeTimers()
++    stubFetch()
++    const { JmapPushClient } = await import('../src/jmap-push.js')
++    const client = new JmapPushClient({
++      email: 'agent@meshmail.ai',
++      password: 'secret',
++      jmapUrl: 'https://meshmail.ai',
++      reconnectInterval: 5_000,
++    })
++    ;(client as any).running = true
++
++    const connecting = (client as any).connect()
++    await vi.advanceTimersByTimeAsync(0)
++    await connecting
++    sockets[0]?.emit('open')
++    await vi.advanceTimersByTimeAsync(0)
++    await vi.advanceTimersByTimeAsync(10_000)
++
++    expect(sockets[0]?.terminated).toBe(false)
++    expect((client as any).connected).toBe(true)
++    expect((client as any).connecting).toBe(false)
++    client.stop()
++  })
++})
+diff --git a/packages/sdks/nodejs/test/jmap-push.test.ts b/packages/sdks/nodejs/test/jmap-push.test.ts
+index 51c7fb4..017eb69 100644
+--- a/packages/sdks/nodejs/test/jmap-push.test.ts
++++ b/packages/sdks/nodejs/test/jmap-push.test.ts
+@@ -134,3 +134,103 @@ describe('JmapPushClient blob download', () => {
+     )
+   })
+ })
++
++describe('JmapPushClient jmapCall transport retry', () => {
++  afterEach(() => {
++    vi.restoreAllMocks()
++    vi.unstubAllGlobals()
++  })
++
++  function transportReset(): Error {
++    const error = new TypeError('fetch failed')
++    ;(error as { cause?: unknown }).cause = Object.assign(new Error('other side closed'), { code: 'ECONNRESET' })
++    return error
++  }
++
++  async function clientWithSession() {
++    const { JmapPushClient } = await import('../src/jmap-push.js')
++    const client = new JmapPushClient({
++      email: 'agent@meshmail.ai',
++      password: 'secret',
++      jmapUrl: 'https://meshmail.ai',
++    })
++    ;(client as any).session = sessionPayload
++    return client
++  }
++
++  it('retries a reset JMAP POST once', async () => {
++    const fetchMock = vi.fn()
++      .mockRejectedValueOnce(transportReset())
++      .mockResolvedValueOnce(new Response(JSON.stringify({
++        methodResponses: [['Email/get', { state: 'state-2', list: [] }, 'g0']],
++      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
++    vi.stubGlobal('fetch', fetchMock)
++
++    const client = await clientWithSession()
++    await (client as any).initEmailState('account1')
++
++    expect(fetchMock).toHaveBeenCalledTimes(2)
++    expect((client as any).emailState).toBe('state-2')
++  })
++
++  it('does not retry a non-reset transport failure or an HTTP error', async () => {
++    const expired = vi.fn().mockRejectedValue(new Error('certificate has expired'))
++    vi.stubGlobal('fetch', expired)
++    const expiredClient = await clientWithSession()
++    await expect((expiredClient as any).initEmailState('account1')).rejects.toThrow('certificate has expired')
++    expect(expired).toHaveBeenCalledTimes(1)
++
++    const denied = vi.fn().mockResolvedValue(new Response('no', { status: 401, statusText: 'Unauthorized' }))
++    vi.stubGlobal('fetch', denied)
++    const deniedClient = await clientWithSession()
++    await expect((deniedClient as any).initEmailState('account1')).rejects.toThrow('JMAP API call failed: 401')
++    expect(denied).toHaveBeenCalledTimes(1)
++  })
++})
++
++describe('JmapPushClient polling recovery', () => {
++  afterEach(() => {
++    vi.useRealTimers()
++    vi.restoreAllMocks()
++    vi.unstubAllGlobals()
++  })
++
++  it('emits connected again after a later poll succeeds', async () => {
++    vi.useFakeTimers()
++    const reset = new TypeError('fetch failed')
++    ;(reset as { code?: string }).code = 'ECONNRESET'
++    const changes = new Response(JSON.stringify({
++      methodResponses: [['Email/changes', { newState: 'state-2', created: [] }, 'c1']],
++    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
++    const fetchMock = vi.fn()
++      .mockRejectedValueOnce(reset)
++      .mockRejectedValueOnce(reset)
++      .mockResolvedValueOnce(changes)
++    vi.stubGlobal('fetch', fetchMock)
++
++    const { JmapPushClient } = await import('../src/jmap-push.js')
++    const client = new JmapPushClient({
++      email: 'agent@meshmail.ai',
++      password: 'secret',
++      jmapUrl: 'https://meshmail.ai',
++      reconnectInterval: 5_000,
++    })
++    const connected = vi.fn()
++    const errors: string[] = []
++    client.on('connected', connected)
++    client.on('error', (err: Error) => { errors.push(err.message) })
++    ;(client as any).running = true
++    ;(client as any).session = sessionPayload
++    ;(client as any).emailState = 'state-1'
++    ;(client as any).startPolling('socket hang up')
++
++    expect(connected).toHaveBeenCalledTimes(1)
++    await vi.advanceTimersByTimeAsync(0)
++    expect(errors.some(message => message.startsWith('Polling fallback failed:'))).toBe(true)
++    expect(connected).toHaveBeenCalledTimes(1)
++
++    await vi.advanceTimersByTimeAsync(5_000)
++    expect(connected).toHaveBeenCalledTimes(2)
++    client.stop()
++  })
++})

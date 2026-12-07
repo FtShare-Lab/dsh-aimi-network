@@ -1,0 +1,8 @@
+--- a/packages/sdks/nodejs/src/jmap-push.ts
++++ b/packages/sdks/nodejs/src/jmap-push.ts
+@@ -436,4 +436,5 @@ export class JmapPushClient extends TinyEmitter<JmapPushClientEvents> {
+       // Attach email body text (task description) to all AAMP messages
+       ;(msg as unknown as Record<string, unknown>).bodyText = aampBodyText
++      ;(msg as unknown as Record<string, unknown>).receivedAt = email.receivedAt
+
+       // Attach received attachment metadata (blobId-based, downloadable via downloadBlob)

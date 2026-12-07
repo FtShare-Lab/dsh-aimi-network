@@ -1,0 +1,35 @@
+diff --git a/packages/sdks/nodejs/src/client.ts b/packages/sdks/nodejs/src/client.ts
+--- a/packages/sdks/nodejs/src/client.ts
++++ b/packages/sdks/nodejs/src/client.ts
+@@ -282,11 +282,29 @@
+
+     // Auto-ACK: when a task.dispatch is received, automatically send an ACK back
+     this.jmapClient.on('_autoAck', async ({ to, taskId, messageId }: { to: string; taskId: string; messageId: string }) => {
++      // The host may suppress a replay by task id, then record the ack only after SMTP accepts it.
++      const gated = this as {
++        shouldSendAck?: (payload: { to?: string; taskId?: string; messageId?: string }) => boolean
++        recordSentAck?: (payload: { to: string; taskId: string; messageId?: string }) => Promise<void> | void
++        releaseAckClaim?: (payload: { taskId?: string }) => void
++      }
++      let claimed = false
+       try {
+-        const gate = (this as { shouldSendAck?: (payload: { messageId?: string }) => boolean }).shouldSendAck
+-        if (gate && gate({ messageId }) === false) return
++        if (gated.shouldSendAck) {
++          if (gated.shouldSendAck({ to, taskId, messageId }) === false) return
++          claimed = true
++        }
+         await this.smtpSender.sendAck({ to, taskId, inReplyTo: messageId })
++        claimed = false
++        await gated.recordSentAck?.({ to, taskId, messageId })
+       } catch (err) {
++        if (claimed) {
++          try {
++            gated.releaseAckClaim?.({ taskId })
++          } catch {
++            // Keep the original send error below.
++          }
++        }
+         console.warn(`[AAMP] Failed to send ACK for task ${taskId}: ${(err as Error).message}`)
+       }
+     })
