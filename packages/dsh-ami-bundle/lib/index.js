@@ -90963,6 +90963,11 @@ const Config = z.object({
 		z.const("allowlisted"),
 		z.const("all")
 	]).default("none").volatile(),
+	inboundPermissionMode: z.union([
+		z.const("full"),
+		z.const("workspace"),
+		z.const("approval")
+	]).default("workspace").volatile(),
 	permissionPreset: z.string().default("workspace-write").volatile()
 });
 function now() {
@@ -91410,12 +91415,17 @@ var DshAampAdapter = class extends Service {
 	}
 	sendApprovalMode() {
 		const mode = readConfig(this.config.sendApprovalMode);
-		return mode === "allowlisted" || mode === "all" ? mode : "none";
+		return mode === "all" || mode === "allowlisted" ? "all" : "none";
+	}
+	inboundPermissionPreset() {
+		switch (readConfig(this.config.inboundPermissionMode)) {
+			case "full": return "danger-full-access";
+			case "workspace": return "workspace-write";
+			default: return "workspace-write";
+		}
 	}
 	sendApprovalRequest(kind, from, recipients, title, bodyText, attachments) {
-		const mode = this.sendApprovalMode();
-		const hasUnlistedRecipient = recipients.some((recipient) => !senderIsAllowed(recipient, this.allowedSenderList()));
-		const reason = mode === "all" ? "当前发送策略要求所有邮件发送前审批。" : hasUnlistedRecipient ? "收件人不在本机白名单中，发送前需要审批。" : "当前邮件需要发送方审批。";
+		const reason = this.sendApprovalMode() === "all" ? "当前发送策略要求所有邮件发送前审批。" : "当前邮件需要发送方审批。";
 		return {
 			requestId: `aamp-send-${randomUUID()}`,
 			kind,
@@ -91429,11 +91439,7 @@ var DshAampAdapter = class extends Service {
 		};
 	}
 	sendNeedsApproval(recipients) {
-		const mode = this.sendApprovalMode();
-		if (mode === "all") return true;
-		if (mode !== "allowlisted") return false;
-		const allowed = this.allowedSenderList();
-		return recipients.some((recipient) => !senderIsAllowed(recipient, allowed));
+		return this.sendApprovalMode() === "all";
 	}
 	approvalDisplayReason(request) {
 		return [
@@ -91775,6 +91781,7 @@ var DshAampAdapter = class extends Service {
 		const settings = this.ctx.get("settings", false);
 		if (settings?.update !== void 0) {
 			await settings.update(CONFIG_NAMESPACE, changes);
+			await this.activationQueue;
 			return;
 		}
 		const result = this.ctx.fiber.update({
@@ -91821,6 +91828,7 @@ var DshAampAdapter = class extends Service {
 			imapMailbox: readTextConfig(this.config.imapMailbox) || DEFAULT_CONFIG.imapMailbox,
 			workspacePath: workspacePathOverride ?? this.defaultWorkspacePathSync() ?? "",
 			sendApprovalMode: this.sendApprovalMode(),
+			inboundPermissionMode: readConfig(this.config.inboundPermissionMode) ?? "workspace",
 			passwordConfigured,
 			passwordWritable,
 			oauthAuthorized
@@ -91872,7 +91880,8 @@ var DshAampAdapter = class extends Service {
 			imapSecure: input.imapSecure === void 0 ? readConfig(this.config.imapSecure) : input.imapSecure,
 			imapMailbox: input.imapMailbox === void 0 ? readTextConfig(this.config.imapMailbox) : input.imapMailbox.trim(),
 			...workspacePath ? { workspacePath } : {},
-			sendApprovalMode: input.sendApprovalMode ?? this.sendApprovalMode()
+			sendApprovalMode: input.sendApprovalMode ?? this.sendApprovalMode(),
+			inboundPermissionMode: input.inboundPermissionMode ?? readConfig(this.config.inboundPermissionMode)
 		};
 		await this.updateRuntimeConfig(configChanges);
 		return this.activeSettingsView(workspacePath);
@@ -92567,7 +92576,9 @@ var DshAampAdapter = class extends Service {
 			});
 			this.client = client;
 			this.bindAckGate(client);
-			client.on("task.dispatch", (task) => this.handleDispatch(task));
+			client.on("task.dispatch", (task) => {
+				this.runInbound(task.messageId ?? `${task.intent}:${task.taskId}`, () => this.handleDispatch(task));
+			});
 			client.on("task.result", (result) => {
 				this.runInbound(result.messageId ?? `${result.intent}:${result.taskId}`, () => this.handleResult(result));
 			});
@@ -94162,7 +94173,12 @@ var DshAampAdapter = class extends Service {
 		return sessionId;
 	}
 	applyInboundPermissions(session) {
-		this.ctx.permissionPresets.set(session, readTextConfig(this.config?.permissionPreset) || "workspace-write");
+		if (readConfig(this.config.inboundPermissionMode) === "approval") {
+			session.append("sandbox/mode", { mode: "read-only" });
+			session.append("approval/policy", { policy: "ask" });
+			return;
+		}
+		this.ctx.permissionPresets.set(session, this.inboundPermissionPreset());
 	}
 	async resolveAgent(sessionId) {
 		const result = await this.ctx.sessionController.resolveAgent(brandString(sessionId));
@@ -94822,7 +94838,8 @@ var DshAampAdapter = class extends Service {
 							...typeof body.imapSecure === "boolean" ? { imapSecure: body.imapSecure } : {},
 							...typeof body.imapMailbox === "string" ? { imapMailbox: body.imapMailbox } : {},
 							...typeof body.workspacePath === "string" ? { workspacePath: body.workspacePath } : {},
-							...body.sendApprovalMode === "none" || body.sendApprovalMode === "allowlisted" || body.sendApprovalMode === "all" ? { sendApprovalMode: body.sendApprovalMode } : {},
+							...body.sendApprovalMode === "none" || body.sendApprovalMode === "all" ? { sendApprovalMode: body.sendApprovalMode } : {},
+							...body.inboundPermissionMode === "full" || body.inboundPermissionMode === "workspace" || body.inboundPermissionMode === "approval" ? { inboundPermissionMode: body.inboundPermissionMode } : {},
 							...body.validate === true ? { validate: true } : {}
 						}));
 						return;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Button,
   IconCheckCircleOutlineRegular,
@@ -73,7 +73,7 @@ interface AampStatusView {
     receiving: boolean
     aamp: boolean
   }
-  sendApprovalMode?: 'none' | 'allowlisted' | 'all'
+  sendApprovalMode?: 'none' | 'all'
 }
 
 interface TaskResponse { tasks: AampTaskView[] }
@@ -503,7 +503,8 @@ interface AampSettingsView {
   imapSecure: boolean
   imapMailbox: string
   workspacePath: string
-  sendApprovalMode: 'none' | 'allowlisted' | 'all'
+  sendApprovalMode: 'none' | 'all'
+  inboundPermissionMode: 'full' | 'workspace' | 'approval'
   passwordConfigured: boolean
   passwordWritable: boolean
   oauthAuthorized: boolean
@@ -513,6 +514,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
   const [settings, setSettings] = useState<AampSettingsView>()
   const [email, setEmail] = useState('')
   const [approvalMode, setApprovalMode] = useState<AampSettingsView['sendApprovalMode']>('none')
+  const [inboundPermissionMode, setInboundPermissionMode] = useState<AampSettingsView['inboundPermissionMode']>('workspace')
   const [mailProvider, setMailProvider] = useState<AampSettingsView['mailProvider']>('auto')
   const [mailReceiveProtocol, setMailReceiveProtocol] = useState<AampSettingsView['mailReceiveProtocol']>('auto')
   const [password, setPassword] = useState('')
@@ -530,6 +532,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
   const [busy, setBusy] = useState(false)
   const [verification, setVerification] = useState<'idle' | 'running' | 'passed'>('idle')
   const [error, setError] = useState<string>()
+  const approvalUpdate = useRef(Promise.resolve())
   const oauthAvailable = mailProvider === 'gmail' || (mailProvider === 'auto' && /@(gmail\.com|googlemail\.com)$/i.test(email.trim()))
   useEffect(() => {
     let active = true
@@ -538,6 +541,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
       setSettings(next)
       setEmail(next.email)
       setApprovalMode(next.sendApprovalMode)
+      setInboundPermissionMode(next.inboundPermissionMode)
       setMailProvider(next.mailProvider)
       setMailReceiveProtocol(next.mailReceiveProtocol)
       setWorkspacePath(next.workspacePath)
@@ -552,7 +556,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
     }).catch(caught => { if (active) setError(caught instanceof Error ? caught.message : String(caught)) })
     return () => { active = false }
   }, [])
-  const persist = async (validate: boolean): Promise<AampSettingsView> => {
+  const persist = async (validate: boolean, approvalModeOverride = approvalMode, inboundPermissionModeOverride = inboundPermissionMode): Promise<AampSettingsView> => {
     const result = await api<AampSettingsView>('/api/ami/aamp/settings', {
       method: 'PUT',
       body: JSON.stringify({
@@ -569,7 +573,8 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
         imapSecure,
         imapMailbox,
         workspacePath,
-        sendApprovalMode: approvalMode,
+        sendApprovalMode: approvalModeOverride,
+        inboundPermissionMode: inboundPermissionModeOverride,
         ...(validate ? { validate: true } : {}),
       }),
     })
@@ -598,14 +603,27 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
       setError(caught instanceof Error ? caught.message : String(caught))
     } finally { setBusy(false) }
   }
-  const changeApprovalMode = async (mode: 'none' | 'allowlisted' | 'all'): Promise<void> => {
+  const changeApprovalMode = async (mode: 'none' | 'all'): Promise<void> => {
     const previousMode = approvalMode
     setApprovalMode(mode)
+    const update = approvalUpdate.current.catch(() => {}).then(async () => {
+      await persist(false, mode)
+      await onSaved()
+    })
+    approvalUpdate.current = update
+    try { await update } catch (caught) {
+      setApprovalMode(previousMode)
+      setError(caught instanceof Error ? caught.message : String(caught))
+    }
+  }
+  const changeInboundPermissionMode = async (mode: AampSettingsView['inboundPermissionMode']): Promise<void> => {
+    const previousMode = inboundPermissionMode
+    setInboundPermissionMode(mode)
     try {
-      await persist(false)
+      await persist(false, approvalMode, mode)
       await onSaved()
     } catch (caught) {
-      setApprovalMode(previousMode)
+      setInboundPermissionMode(previousMode)
       setError(caught instanceof Error ? caught.message : String(caught))
     }
   }
@@ -645,7 +663,8 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
   return <div className={css.settingsPanel}>
     <div className={css.settingsHeader}><div><div className={css.pageTitle}>{t('settings')}</div></div><Button size="sm" onClick={onClose}>{t('close')}</Button></div>
     <div className={css.settingsGrid}>
-      <label className={css.label}>{t('sendApprovalMode')}<select className={css.input} value={approvalMode} onChange={event => { void changeApprovalMode(event.target.value as 'none' | 'allowlisted' | 'all') }}><option value="none">{t('sendApprovalNone')}</option><option value="allowlisted">{t('sendApprovalAllowlisted')}</option><option value="all">{t('sendApprovalAll')}</option></select></label>
+      <label className={css.label}>{t('inboundPermissionMode')}<select className={css.input} value={inboundPermissionMode} onChange={event => { void changeInboundPermissionMode(event.target.value as AampSettingsView['inboundPermissionMode']) }}><option value="full">{t('inboundPermissionFull')}</option><option value="workspace">{t('inboundPermissionWorkspace')}</option><option value="approval">{t('inboundPermissionApproval')}</option></select></label>
+      <label className={css.label}>{t('sendApprovalMode')}<select className={css.input} value={approvalMode} onChange={event => { void changeApprovalMode(event.target.value as 'none' | 'all') }}><option value="none">{t('sendApprovalNone')}</option><option value="all">{t('sendApprovalAll')}</option></select></label>
       <label className={css.label}>{t('email')}<input className={css.input} value={email} onChange={event => { setEmail(event.target.value) }} /></label>
       <label className={css.label}>{t('mailProvider')}<select className={css.input} value={mailProvider} onChange={event => { setMailProvider(event.target.value as typeof mailProvider) }}><option value="auto">{t('mailProviderAuto')}</option><option value="gmail">{t('mailProviderGmail')}</option><option value="qq">{t('mailProviderQq')}</option><option value="wecom">{t('mailProviderWecom')}</option><option value="generic">{t('mailProviderGeneric')}</option></select></label>
       <label className={css.label}>{t('mailReceiveProtocol')}<select className={css.input} value={mailReceiveProtocol} onChange={event => { setMailReceiveProtocol(event.target.value as typeof mailReceiveProtocol) }}><option value="auto">{t('mailReceiveAuto')}</option><option value="jmap">{t('mailReceiveJmap')}</option><option value="imap">{t('mailReceiveImap')}</option></select></label>

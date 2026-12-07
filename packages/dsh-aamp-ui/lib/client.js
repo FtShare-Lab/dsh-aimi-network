@@ -947,6 +947,7 @@ window.__ModuleLoader__.load({
 			const [settings, setSettings] = (0, react.useState)();
 			const [email, setEmail] = (0, react.useState)("");
 			const [approvalMode, setApprovalMode] = (0, react.useState)("none");
+			const [inboundPermissionMode, setInboundPermissionMode] = (0, react.useState)("workspace");
 			const [mailProvider, setMailProvider] = (0, react.useState)("auto");
 			const [mailReceiveProtocol, setMailReceiveProtocol] = (0, react.useState)("auto");
 			const [password, setPassword] = (0, react.useState)("");
@@ -964,6 +965,7 @@ window.__ModuleLoader__.load({
 			const [busy, setBusy] = (0, react.useState)(false);
 			const [verification, setVerification] = (0, react.useState)("idle");
 			const [error, setError] = (0, react.useState)();
+			const approvalUpdate = (0, react.useRef)(Promise.resolve());
 			const oauthAvailable = mailProvider === "gmail" || mailProvider === "auto" && /@(gmail\.com|googlemail\.com)$/i.test(email.trim());
 			(0, react.useEffect)(() => {
 				let active = true;
@@ -972,6 +974,7 @@ window.__ModuleLoader__.load({
 					setSettings(next);
 					setEmail(next.email);
 					setApprovalMode(next.sendApprovalMode);
+					setInboundPermissionMode(next.inboundPermissionMode);
 					setMailProvider(next.mailProvider);
 					setMailReceiveProtocol(next.mailReceiveProtocol);
 					setWorkspacePath(next.workspacePath);
@@ -994,7 +997,7 @@ window.__ModuleLoader__.load({
 					active = false;
 				};
 			}, []);
-			const persist = async (validate) => {
+			const persist = async (validate, approvalModeOverride = approvalMode, inboundPermissionModeOverride = inboundPermissionMode) => {
 				const result = await api("/api/ami/aamp/settings", {
 					method: "PUT",
 					body: JSON.stringify({
@@ -1011,7 +1014,8 @@ window.__ModuleLoader__.load({
 						imapSecure,
 						imapMailbox,
 						workspacePath,
-						sendApprovalMode: approvalMode,
+						sendApprovalMode: approvalModeOverride,
+						inboundPermissionMode: inboundPermissionModeOverride,
 						...validate ? { validate: true } : {}
 					})
 				});
@@ -1050,11 +1054,26 @@ window.__ModuleLoader__.load({
 			const changeApprovalMode = async (mode) => {
 				const previousMode = approvalMode;
 				setApprovalMode(mode);
-				try {
-					await persist(false);
+				const update = approvalUpdate.current.catch(() => {}).then(async () => {
+					await persist(false, mode);
 					await onSaved();
+				});
+				approvalUpdate.current = update;
+				try {
+					await update;
 				} catch (caught) {
 					setApprovalMode(previousMode);
+					setError(caught instanceof Error ? caught.message : String(caught));
+				}
+			};
+			const changeInboundPermissionMode = async (mode) => {
+				const previousMode = inboundPermissionMode;
+				setInboundPermissionMode(mode);
+				try {
+					await persist(false, approvalMode, mode);
+					await onSaved();
+				} catch (caught) {
+					setInboundPermissionMode(previousMode);
 					setError(caught instanceof Error ? caught.message : String(caught));
 				}
 			};
@@ -1124,26 +1143,43 @@ window.__ModuleLoader__.load({
 						children: [
 							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
 								className: AampBody_module_default.label,
+								children: [t("inboundPermissionMode"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+									className: AampBody_module_default.input,
+									value: inboundPermissionMode,
+									onChange: (event) => {
+										changeInboundPermissionMode(event.target.value);
+									},
+									children: [
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+											value: "full",
+											children: t("inboundPermissionFull")
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+											value: "workspace",
+											children: t("inboundPermissionWorkspace")
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+											value: "approval",
+											children: t("inboundPermissionApproval")
+										})
+									]
+								})]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+								className: AampBody_module_default.label,
 								children: [t("sendApprovalMode"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
 									className: AampBody_module_default.input,
 									value: approvalMode,
 									onChange: (event) => {
 										changeApprovalMode(event.target.value);
 									},
-									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-											value: "none",
-											children: t("sendApprovalNone")
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-											value: "allowlisted",
-											children: t("sendApprovalAllowlisted")
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-											value: "all",
-											children: t("sendApprovalAll")
-										})
-									]
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+										value: "none",
+										children: t("sendApprovalNone")
+									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+										value: "all",
+										children: t("sendApprovalAll")
+									})]
 								})]
 							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
@@ -2457,10 +2493,13 @@ window.__ModuleLoader__.load({
 			"replyPlaceholder": "输入要返回给对方的内容",
 			"submit": "提交回复",
 			"sending": "发送中…",
+			"inboundPermissionMode": "收到邮件时的权限",
+			"inboundPermissionFull": "全部同意",
+			"inboundPermissionWorkspace": "工作区内同意",
+			"inboundPermissionApproval": "需审批",
 			"sendApprovalMode": "邮件发送审批",
 			"sendApprovalNone": "全部同意",
-			"sendApprovalAllowlisted": "白名单内自动同意",
-			"sendApprovalAll": "全部审批",
+			"sendApprovalAll": "需审批",
 			"sendApprovalTitle": "邮件发送审批",
 			"sendApprovalExpires": "有效期至",
 			"sendApprovalFrom": "发件人",
@@ -2645,10 +2684,13 @@ window.__ModuleLoader__.load({
 			"replyPlaceholder": "Write a result for the other assistant",
 			"submit": "Send reply",
 			"sending": "Sending…",
+			"inboundPermissionMode": "权限（收到邮件）",
+			"inboundPermissionFull": "全部同意",
+			"inboundPermissionWorkspace": "工作区内同意",
+			"inboundPermissionApproval": "需审批",
 			"sendApprovalMode": "邮件发送审批",
 			"sendApprovalNone": "全部同意",
-			"sendApprovalAllowlisted": "白名单内自动同意",
-			"sendApprovalAll": "全部审批",
+			"sendApprovalAll": "需审批",
 			"sendApprovalTitle": "邮件发送审批",
 			"sendApprovalExpires": "有效期至",
 			"sendApprovalFrom": "发件人",

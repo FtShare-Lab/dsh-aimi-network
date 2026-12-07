@@ -47,6 +47,7 @@ import type {
   SendApprovalRequest,
   SendReplyResult,
   SendApprovalMode,
+  InboundPermissionMode,
   MailAuthMode,
   MailReceiveProtocol,
 } from './types.ts'
@@ -92,6 +93,16 @@ declare module '@deepseek-ai/dsh-llm' {
       taskId: string
       messageId?: string
     } & ContextFormed
+  }
+}
+
+// The published permission-presets type package used by the plugin predates
+// these native event declarations, while the dsh runtime already consumes
+// them. Keep the adapter's type surface aligned with that runtime API.
+declare module '@deepseek-ai/dsh-session/types' {
+  interface SessionEventMap {
+    'sandbox/mode': { mode: 'read-only' | 'workspace-write' | 'danger-full-access' }
+    'approval/policy': { policy: 'ask' | 'never' }
   }
 }
 
@@ -298,6 +309,11 @@ export const Config = z.object({
     z.const('allowlisted'),
     z.const('all'),
   ]).default('none').volatile(),
+  inboundPermissionMode: z.union([
+    z.const('full'),
+    z.const('workspace'),
+    z.const('approval'),
+  ]).default('workspace').volatile(),
   permissionPreset: z.string().default('workspace-write').volatile(),
 })
 
@@ -600,6 +616,7 @@ interface AampSettingsUpdateInput {
   imapMailbox?: string
   workspacePath?: string
   sendApprovalMode?: SendApprovalMode
+  inboundPermissionMode?: InboundPermissionMode
   validate?: boolean
 }
 
@@ -914,7 +931,15 @@ export default class DshAampAdapter extends Service {
 
   private sendApprovalMode(): SendApprovalMode {
     const mode = readConfig(this.config.sendApprovalMode)
-    return mode === 'allowlisted' || mode === 'all' ? mode : 'none'
+    return mode === 'all' || mode === 'allowlisted' ? 'all' : 'none'
+  }
+
+  private inboundPermissionPreset(): string {
+    switch (readConfig(this.config.inboundPermissionMode)) {
+      case 'full': return 'danger-full-access'
+      case 'workspace': return 'workspace-write'
+      default: return 'workspace-write'
+    }
   }
 
   private sendApprovalRequest(
@@ -926,12 +951,7 @@ export default class DshAampAdapter extends Service {
     attachments: SendTaskInput['attachments'],
   ): SendApprovalRequest {
     const mode = this.sendApprovalMode()
-    const hasUnlistedRecipient = recipients.some(recipient => !senderIsAllowed(recipient, this.allowedSenderList()))
-    const reason = mode === 'all'
-      ? '当前发送策略要求所有邮件发送前审批。'
-      : hasUnlistedRecipient
-        ? '收件人不在本机白名单中，发送前需要审批。'
-        : '当前邮件需要发送方审批。'
+    const reason = mode === 'all' ? '当前发送策略要求所有邮件发送前审批。' : '当前邮件需要发送方审批。'
     return {
       requestId: `aamp-send-${randomUUID()}`,
       kind,
@@ -946,11 +966,8 @@ export default class DshAampAdapter extends Service {
   }
 
   private sendNeedsApproval(recipients: readonly string[]): boolean {
-    const mode = this.sendApprovalMode()
-    if (mode === 'all') return true
-    if (mode !== 'allowlisted') return false
-    const allowed = this.allowedSenderList()
-    return recipients.some(recipient => !senderIsAllowed(recipient, allowed))
+    void recipients
+    return this.sendApprovalMode() === 'all'
   }
 
   private approvalDisplayReason(request: SendApprovalRequest): string {
@@ -1340,6 +1357,10 @@ export default class DshAampAdapter extends Service {
       // loader reconciles the adapter. Runtime-only fiber updates disappear
       // on restart and leave the profile with an empty mailbox identity.
       await settings.update(CONFIG_NAMESPACE, changes)
+      // The loader applies volatile settings asynchronously. Wait for the
+      // activation scheduled by loader/volatile-update before reporting the
+      // save as complete, so the next request observes the new runtime.
+      await this.activationQueue
       return
     }
 
@@ -1388,6 +1409,7 @@ export default class DshAampAdapter extends Service {
       imapMailbox: readTextConfig(this.config.imapMailbox) || DEFAULT_CONFIG.imapMailbox,
       workspacePath: workspacePathOverride ?? this.defaultWorkspacePathSync() ?? '',
       sendApprovalMode: this.sendApprovalMode(),
+      inboundPermissionMode: readConfig(this.config.inboundPermissionMode) ?? 'workspace',
       passwordConfigured,
       passwordWritable,
       oauthAuthorized,
@@ -1443,6 +1465,7 @@ export default class DshAampAdapter extends Service {
       imapMailbox: input.imapMailbox === undefined ? readTextConfig(this.config.imapMailbox) : input.imapMailbox.trim(),
       ...(workspacePath ? { workspacePath } : {}),
       sendApprovalMode: input.sendApprovalMode ?? this.sendApprovalMode(),
+      inboundPermissionMode: input.inboundPermissionMode ?? readConfig(this.config.inboundPermissionMode),
     }
     await this.updateRuntimeConfig(configChanges)
     return this.activeSettingsView(workspacePath)
@@ -2198,7 +2221,9 @@ export default class DshAampAdapter extends Service {
         })
       this.client = client
       this.bindAckGate(client)
-      client.on('task.dispatch', task => this.handleDispatch(task))
+      client.on('task.dispatch', task => {
+        this.runInbound(task.messageId ?? `${task.intent}:${task.taskId}`, () => this.handleDispatch(task))
+      })
       client.on('task.result', result => {
         this.runInbound(result.messageId ?? `${result.intent}:${result.taskId}`, () => this.handleResult(result))
       })
@@ -3964,7 +3989,15 @@ export default class DshAampAdapter extends Service {
   }
 
   private applyInboundPermissions(session: Parameters<PermissionPresetService['set']>[0]): void {
-    this.ctx.permissionPresets.set(session, readTextConfig(this.config?.permissionPreset) || 'workspace-write')
+    if (readConfig(this.config.inboundPermissionMode) === 'approval') {
+      // Keep the approval mode inside the native session permission model.
+      // The host catalog does not expose a read-only preset, so write the two
+      // native session events directly without changing the host preset table.
+      session.append('sandbox/mode', { mode: 'read-only' })
+      session.append('approval/policy', { policy: 'ask' })
+      return
+    }
+    this.ctx.permissionPresets.set(session, this.inboundPermissionPreset())
   }
 
   private async resolveAgent(sessionId: string) {
@@ -4454,7 +4487,8 @@ export default class DshAampAdapter extends Service {
               ...(typeof body.imapSecure === 'boolean' ? { imapSecure: body.imapSecure } : {}),
               ...(typeof body.imapMailbox === 'string' ? { imapMailbox: body.imapMailbox } : {}),
               ...(typeof body.workspacePath === 'string' ? { workspacePath: body.workspacePath } : {}),
-              ...(body.sendApprovalMode === 'none' || body.sendApprovalMode === 'allowlisted' || body.sendApprovalMode === 'all' ? { sendApprovalMode: body.sendApprovalMode } : {}),
+              ...(body.sendApprovalMode === 'none' || body.sendApprovalMode === 'all' ? { sendApprovalMode: body.sendApprovalMode } : {}),
+              ...(body.inboundPermissionMode === 'full' || body.inboundPermissionMode === 'workspace' || body.inboundPermissionMode === 'approval' ? { inboundPermissionMode: body.inboundPermissionMode } : {}),
               ...(body.validate === true ? { validate: true } : {}),
             }))
             return

@@ -43,6 +43,7 @@ export interface AdapterConfig {
   sharedMemoryDashboardUrl: Volatile<string | undefined>
   sharedMemoryPasswordRef: Volatile<string>
   permissionPreset: Volatile<string>
+  inboundPermissionMode: Volatile<InboundPermissionMode>
   sendApprovalMode: Volatile<SendApprovalMode>
 }
 
@@ -50,6 +51,8 @@ export type MailAuthMode = 'auto' | 'password' | 'oauth2'
 export type MailReceiveProtocol = 'auto' | 'jmap' | 'imap'
 
 export type SendApprovalMode = 'none' | 'allowlisted' | 'all'
+
+export type InboundPermissionMode = 'full' | 'workspace' | 'approval'
 
 export interface SendTaskInput {
   to?: string

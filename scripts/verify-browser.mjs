@@ -3,9 +3,11 @@ import { relative, resolve, sep } from 'node:path'
 
 const url = process.env.DSH_URL
 if (!url) throw new Error('Set DSH_URL to the authenticated dsh Web URL')
+const dshBasePath = new URL(url).pathname.replace(/\/$/, '')
 const modulePath = process.env.PLAYWRIGHT_MODULE ?? findPlaywright()
 if (!modulePath) throw new Error('Set PLAYWRIGHT_MODULE or install Playwright for browser verification')
-const { chromium } = await import(modulePath)
+const importedPlaywright = await import(modulePath)
+const { chromium } = importedPlaywright.default ?? importedPlaywright
 const executablePath = process.env.CHROME_BIN ?? findChrome()
 const browser = await chromium.launch({ headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
@@ -22,7 +24,10 @@ if (await globalPanels.count()) await globalPanels.click({ force: true })
 const openRightSidebar = page.getByLabel('Open right sidebar')
 if (await openRightSidebar.count()) await openRightSidebar.click({ force: true })
 await page.waitForTimeout(700)
-const tab = page.getByText(/A2A collaboration|A2A 协作/).first()
+const guideEntry = page.locator('button[data-sidebar-right-guide-entry="ami-aamp"]')
+const tab = await guideEntry.count()
+  ? guideEntry.first()
+  : page.getByText(/A2A collaboration|A2A 协作|艾米网络|Aimi Network/).first()
 await tab.waitFor({ state: 'visible', timeout: 10000 })
 await tab.click()
 await page.waitForTimeout(800)
@@ -31,15 +36,22 @@ if (await mailboxTab.count()) {
   await mailboxTab.first().click({ force: true })
   await page.waitForTimeout(500)
 }
-const api = await page.evaluate(async () => {
-  const status = await fetch('/api/ami/aamp/status')
-  const tasks = await fetch('/api/ami/aamp/tasks')
+const api = await page.evaluate(async basePath => {
+  const status = await fetch(`${basePath}/api/ami/aamp/status`)
+  const tasks = await fetch(`${basePath}/api/ami/aamp/tasks`)
   return { status: status.status, tasks: tasks.status, statusBody: await status.json(), tasksBody: await tasks.json() }
-})
+}, dshBasePath)
 if (api.status !== 200 || api.tasks !== 200) throw new Error(`A2A API check failed: ${JSON.stringify(api)}`)
-if (await page.getByText('New task', { exact: true }).count() === 0 && await page.getByText('发起任务', { exact: true }).count() === 0) throw new Error('Task composer is not visible')
+if (await page.getByRole('button', { name: /New task|发起任务/ }).count() === 0) throw new Error('Task composer is not visible')
 if (await page.getByText(/^(Inbox|收件箱)$/, { exact: true }).count() === 0) throw new Error('Inbox navigation is not visible')
 if (await page.getByText(/^(Sent|发件箱)$/, { exact: true }).count() === 0) throw new Error('Outbox navigation is not visible')
+if (api.tasksBody.tasks.length > 0) {
+  const firstTitle = api.tasksBody.tasks[0].title
+  const firstTask = page.locator('[data-ami-region="task-list"]').getByText(firstTitle, { exact: true }).first()
+  await firstTask.waitFor({ state: 'visible', timeout: 10000 })
+  await firstTask.click({ force: true })
+  await page.waitForTimeout(500)
+}
 const navigationBox = await page.locator('[data-ami-region="mailbox-navigation"]').boundingBox()
 const contentBox = await page.locator('[data-ami-region="mailbox-content"]').boundingBox()
 const listBox = await page.locator('[data-ami-region="task-list"]').boundingBox()
@@ -47,7 +59,7 @@ const detailBox = await page.locator('[data-ami-region="task-detail"]').bounding
 if (navigationBox === null || contentBox === null || listBox === null || detailBox === null) throw new Error('Mailbox layout regions are missing')
 if (navigationBox.y >= contentBox.y) throw new Error('Mailbox navigation is not above the content')
 if (Math.abs(listBox.y - detailBox.y) > 8 || listBox.x >= detailBox.x) throw new Error('Mailbox content is not arranged as list then detail columns')
-if (api.tasksBody.tasks.length > 0 && await page.getByText(/^(Send reply|提交回复)$/, { exact: true }).count() === 0) throw new Error('Reply composer is not visible for the selected task')
+if (api.tasksBody.tasks.length > 0 && await page.getByRole('button', { name: /Send reply|提交回复/ }).count() === 0) throw new Error('Reply composer is not visible for the selected task')
 for (const label of ['继续追问', '重试', '重新派发']) if (await page.getByText(label, { exact: true }).count()) throw new Error(`Obsolete action remains: ${label}`)
 await verifyPluginConfiguration(page)
 if (errors.length) throw new Error(`Browser console errors: ${errors.join('; ')}`)
@@ -59,6 +71,10 @@ async function dismissFirstRun(page) {
   try {
     await target.first().waitFor({ state: 'visible', timeout: 8000 })
   } catch {
+    const textTarget = page.getByText('Continue', { exact: true }).last()
+    if (await textTarget.count() === 0) return
+    await textTarget.click({ force: true })
+    await page.waitForTimeout(800)
     return
   }
   await target.first().click({ force: true })
@@ -108,7 +124,7 @@ async function verifyPluginConfiguration(page) {
   if (await settings.count() === 0) throw new Error('A2A settings button is not visible')
   await settings.last().click({ force: true })
   await page.getByText('Mailbox account', { exact: true }).waitFor({ state: 'visible', timeout: 10000 })
-  for (const label of ['Mailbox password', 'Advanced connection settings']) {
+  for (const label of ['Mailbox password or authorization code', 'Advanced connection settings']) {
     if (await page.getByText(label, { exact: true }).count() === 0) throw new Error(`A2A configuration field is missing: ${label}`)
   }
   const account = page.locator('label').filter({ hasText: 'Mailbox account' }).locator('input')
@@ -121,7 +137,7 @@ async function verifyPluginConfiguration(page) {
   if (await baseUrl.count() !== 1 || await smtpHost.count() !== 1 || await smtpPort.count() !== 1) throw new Error('Advanced connection inputs are missing')
   const expectedBaseUrl = process.env.EXPECTED_MAIL_BASE_URL ?? ''
   const expectedSmtpHost = process.env.EXPECTED_SMTP_HOST ?? ''
-  const expectedSmtpPort = process.env.EXPECTED_SMTP_PORT ?? '587'
+  const expectedSmtpPort = process.env.EXPECTED_SMTP_PORT ?? ''
   if (await baseUrl.inputValue() !== expectedBaseUrl) throw new Error('Unexpected HTTP/JMAP endpoint')
   if (await smtpHost.inputValue() !== expectedSmtpHost) throw new Error('Unexpected SMTP host')
   if (await smtpPort.inputValue() !== expectedSmtpPort) throw new Error('Unexpected SMTP port')
