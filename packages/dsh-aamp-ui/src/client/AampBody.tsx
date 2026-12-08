@@ -587,7 +587,6 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
     try {
       await persist(true)
       await onSaved()
-      onClose()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     } finally { setBusy(false) }
@@ -597,6 +596,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
     try {
       await persist(true)
       await api('/api/ami/aamp/account/validate-current', { method: 'POST' })
+      await onSaved()
       setVerification('passed')
     } catch (caught) {
       setVerification('idle')
@@ -932,7 +932,6 @@ export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
       <div className={css.topbarActions}>{status !== undefined && status.connectionState !== 'unconfigured' && <span className={`${css.connection} ${css[`connection_${status.connectionState}`]}`}><span className={css.connectionDot} />{statusLabel(status.connectionState, t)}</span>}<button className={css.settingsButton} type="button" aria-label={t('settings')} title={t('settings')} onClick={() => { setShowSettings(true); setShowScheduledTasks(false) }}>⚙</button><div className={css.taskActions}><Button variant="primary" onClick={() => { setShowScheduledTasks(true); setShowSettings(false); setNewTask(undefined) }}>{t('scheduledTasks')}</Button><Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} onClick={() => { startNewTask(); setShowScheduledTasks(false) }}>{t('newTask')}</Button></div></div>
     </header>
     {status?.lastError !== undefined && <div className={css.notice}>{status.lastError}</div>}
-    {status?.directoryState === 'unavailable' && status.connectionState !== 'connected' && <div className={css.notice}>{t('directoryUnavailable')}{status.directoryDetail ? ` (${status.directoryDetail})` : ''}</div>}
     {showSettings ? <SettingsPanel t={t} onClose={() => { setShowSettings(false) }} onSaved={load} /> : showScheduledTasks ? <ScheduledTasksPanel t={t} tasks={scheduledTasks} openSession={openSession} onClose={() => { setShowScheduledTasks(false) }} onRefresh={load} /> : newTask !== undefined ? <NewTask t={t} initial={newTask} workspaces={workspaces} defaultWorkspacePath={status?.workspacePath} onCancel={() => { setNewTask(undefined) }} onSent={() => { setNewTask(undefined); void load() }} onPending={request => { setNewTask(undefined); setPendingApproval(request) }} /> : (
       <div className={css.mailbox}>
         <div className={css.workbenchTabs}>

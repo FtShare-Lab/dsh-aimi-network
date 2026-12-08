@@ -644,6 +644,7 @@ export default class DshAampAdapter extends Service {
   private readonly domainReady: Promise<Domain<typeof aampDomain>>
   private readonly startPromise: Promise<void>
   private activationQueue: Promise<void>
+  private activationScheduled = false
   private domain: Domain<typeof aampDomain> | undefined
   private client: RuntimeAampClient | undefined
   private stopping = false
@@ -706,7 +707,7 @@ export default class DshAampAdapter extends Service {
     }
     this.startPromise = runtime.root.loader.await().then(() => this.activate())
     this.activationQueue = this.startPromise.catch(() => {})
-    runtime.on('loader/volatile-update', () => { this.scheduleActivation() })
+    runtime.on('loader/volatile-update', () => { void this.scheduleActivation() })
     runtime.on('credentials/reference-updated', ref => {
       const reference = ref as string
       if (
@@ -1356,10 +1357,12 @@ export default class DshAampAdapter extends Service {
       // Settings updates are written to the active profile patch before the
       // loader reconciles the adapter. Runtime-only fiber updates disappear
       // on restart and leave the profile with an empty mailbox identity.
+      const previousQueue = this.activationQueue
       await settings.update(CONFIG_NAMESPACE, changes)
       // The loader applies volatile settings asynchronously. Wait for the
       // activation scheduled by loader/volatile-update before reporting the
       // save as complete, so the next request observes the new runtime.
+      if (this.activationQueue === previousQueue) void this.scheduleActivation()
       await this.activationQueue
       return
     }
@@ -1368,6 +1371,7 @@ export default class DshAampAdapter extends Service {
     // normal web profile has dsh-settings and therefore takes the durable path.
     const result = this.ctx.fiber.update({ ...this.runtimeConfigSnapshot(), ...changes })
     if (result !== undefined && typeof (result as PromiseLike<unknown>).then === 'function') await result
+    await this.scheduleActivation()
   }
 
   private async activeSettingsView(workspacePath?: string): Promise<Record<string, unknown>> {
@@ -2295,7 +2299,9 @@ export default class DshAampAdapter extends Service {
   }
 
   private scheduleActivation(): Promise<void> {
-    this.activationQueue = this.activationQueue.then(async () => {
+    if (this.activationScheduled) return this.activationQueue
+    this.activationScheduled = true
+    const next = this.activationQueue.then(async () => {
       if (this.stopping) return
       this.client?.disconnect()
       this.client = undefined
@@ -2307,7 +2313,11 @@ export default class DshAampAdapter extends Service {
     }).catch(error => {
       this.noteConnectionError(error)
     })
-    return this.activationQueue
+    this.activationQueue = next
+    void next.then(() => {
+      if (this.activationQueue === next) this.activationScheduled = false
+    })
+    return next
   }
 
   private activationErrorInput(): { passwordRef: string; connectionState: string; lastError?: string; emailConfigured: boolean } {
@@ -3769,10 +3779,15 @@ export default class DshAampAdapter extends Service {
     try {
       const baseUrl = (this.effectiveBaseUrl ?? readConfig(this.config.baseUrl))?.trim()
       if (!baseUrl) {
-        // Third-party mailboxes do not provide the shared AAMP directory.
-        // Keep the local cache usable without surfacing the URL constructor's
-        // implementation error in the panel.
-        this.directoryState = 'unavailable'
+        // Third-party mailboxes do not provide a central AAMP directory. The
+        // local cache and current account still form a usable directory.
+        const currentEmail = readConfig(this.config.email)?.trim()
+        if (currentEmail && !this.directoryCache.some(entry => entry.email.toLowerCase() === currentEmail.toLowerCase())) {
+          this.directoryCache = [...this.directoryCache, { email: currentEmail, summary: null }]
+            .filter(entry => entry.email !== '')
+            .sort((left, right) => left.email.localeCompare(right.email))
+        }
+        this.directoryState = 'ready'
         this.directoryDetail = undefined
         return
       }

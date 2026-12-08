@@ -119,7 +119,7 @@ export const zh = {
   'close': '关闭',
   'email': '邮箱账号',
   'emailPlaceholder': '<your-email>@example.test',
-  'password': '邮箱密码或授权码',
+  'password': '邮箱密码或应用密码',
   'mailProvider': '邮箱服务',
   'mailProviderAuto': '自动识别',
   'mailProviderGmail': 'Gmail',

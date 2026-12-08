@@ -1036,7 +1036,6 @@ window.__ModuleLoader__.load({
 				try {
 					await persist(true);
 					await onSaved();
-					onClose();
 				} catch (caught) {
 					setError(caught instanceof Error ? caught.message : String(caught));
 				} finally {
@@ -1050,6 +1049,7 @@ window.__ModuleLoader__.load({
 				try {
 					await persist(true);
 					await api("/api/ami/aamp/account/validate-current", { method: "POST" });
+					await onSaved();
 					setVerification("passed");
 				} catch (caught) {
 					setVerification("idle");
@@ -2228,10 +2228,6 @@ window.__ModuleLoader__.load({
 						className: AampBody_module_default.notice,
 						children: status.lastError
 					}),
-					status?.directoryState === "unavailable" && status.connectionState !== "connected" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: AampBody_module_default.notice,
-						children: [t("directoryUnavailable"), status.directoryDetail ? ` (${status.directoryDetail})` : ""]
-					}),
 					showSettings ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsPanel, {
 						t,
 						onClose: () => {
@@ -2557,7 +2553,7 @@ window.__ModuleLoader__.load({
 			"close": "关闭",
 			"email": "邮箱账号",
 			"emailPlaceholder": "<your-email>@example.test",
-			"password": "邮箱密码或授权码",
+			"password": "邮箱密码或应用密码",
 			"mailProvider": "邮箱服务",
 			"mailProviderAuto": "自动识别",
 			"mailProviderGmail": "Gmail",

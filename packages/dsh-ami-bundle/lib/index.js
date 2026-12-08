@@ -91149,6 +91149,7 @@ var DshAampAdapter = class extends Service {
 	domainReady;
 	startPromise;
 	activationQueue;
+	activationScheduled = false;
 	domain;
 	client;
 	stopping = false;
@@ -91780,7 +91781,9 @@ var DshAampAdapter = class extends Service {
 	async updateRuntimeConfig(changes) {
 		const settings = this.ctx.get("settings", false);
 		if (settings?.update !== void 0) {
+			const previousQueue = this.activationQueue;
 			await settings.update(CONFIG_NAMESPACE, changes);
+			if (this.activationQueue === previousQueue) this.scheduleActivation();
 			await this.activationQueue;
 			return;
 		}
@@ -91789,6 +91792,7 @@ var DshAampAdapter = class extends Service {
 			...changes
 		});
 		if (result !== void 0 && typeof result.then === "function") await result;
+		await this.scheduleActivation();
 	}
 	async activeSettingsView(workspacePath) {
 		const active = this.ctx.get("aamp", false);
@@ -92645,7 +92649,9 @@ var DshAampAdapter = class extends Service {
 		this.ctx.logger.warn(`aamp: ${this.lastError}`);
 	}
 	scheduleActivation() {
-		this.activationQueue = this.activationQueue.then(async () => {
+		if (this.activationScheduled) return this.activationQueue;
+		this.activationScheduled = true;
+		const next = this.activationQueue.then(async () => {
 			if (this.stopping) return;
 			this.client?.disconnect();
 			this.client = void 0;
@@ -92657,7 +92663,11 @@ var DshAampAdapter = class extends Service {
 		}).catch((error) => {
 			this.noteConnectionError(error);
 		});
-		return this.activationQueue;
+		this.activationQueue = next;
+		next.then(() => {
+			if (this.activationQueue === next) this.activationScheduled = false;
+		});
+		return next;
 	}
 	activationErrorInput() {
 		return {
@@ -93969,7 +93979,12 @@ var DshAampAdapter = class extends Service {
 		try {
 			const baseUrl = (this.effectiveBaseUrl ?? readConfig(this.config.baseUrl))?.trim();
 			if (!baseUrl) {
-				this.directoryState = "unavailable";
+				const currentEmail = readConfig(this.config.email)?.trim();
+				if (currentEmail && !this.directoryCache.some((entry) => entry.email.toLowerCase() === currentEmail.toLowerCase())) this.directoryCache = [...this.directoryCache, {
+					email: currentEmail,
+					summary: null
+				}].filter((entry) => entry.email !== "").sort((left, right) => left.email.localeCompare(right.email));
+				this.directoryState = "ready";
 				this.directoryDetail = void 0;
 				return;
 			}

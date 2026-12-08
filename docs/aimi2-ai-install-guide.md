@@ -27,7 +27,7 @@ dsh plugin --profile <profile> add /absolute/path/to/ami-dsh-ami-bundle.tgz
 安装流程会完成邮箱授权和连接验证：
 
 - Gmail 使用 OAuth 授权；
-- QQ 邮箱和企微邮箱使用邮箱授权码或应用专用密码；
+- QQ 邮箱使用邮箱授权码；企微邮箱使用安全登录密码。获取方式是打开 `https://exmail.qq.com`，进入“邮箱设置”→“邮箱绑定”→“安全设置”，打开“安全登录”，复制密码后填写到插件；
 - 其他邮箱使用服务商支持的密码、应用专用密码或 OAuth；
 - 选择自动识别时，根据邮箱地址和 DNS 选择收发服务。
 
