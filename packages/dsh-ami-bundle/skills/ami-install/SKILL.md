@@ -69,6 +69,8 @@ dsh plugin --profile <profile> add <published-package-name>
 
 ## 更新
 
+如果用户只要求更新艾米网络，优先调用 `ami-network-update` Skill。它会通过 SSH 访问私有 GitLab、获取最新发布包并使用 dsh 标准流程安装。
+
 使用原来的 `DSH_HOME`、profile、工作区和凭据存储安装新包：
 
 ```sh

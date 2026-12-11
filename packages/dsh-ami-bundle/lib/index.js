@@ -20927,6 +20927,13 @@ const deliverySchema = object({
 		"help_needed"
 	]).optional(),
 	replySource: _enum(["agent", "user"]).optional(),
+	sendOrigin: _enum([
+		"user",
+		"agent",
+		"required",
+		"scheduled"
+	]).optional(),
+	initiativeKey: string().optional(),
 	title: string().optional(),
 	bodyText: string().optional(),
 	output: string().optional(),
@@ -90048,7 +90055,9 @@ var ImapAampClient = class {
 	connecting;
 	pollTimer;
 	pollInFlight = false;
-	lastUid = 0;
+	mailboxCursors = /* @__PURE__ */ new Map();
+	pendingMessages = /* @__PURE__ */ new Map();
+	reconcileQueue = Promise.resolve();
 	connected = false;
 	seenMessageIds = /* @__PURE__ */ new Set();
 	blobs = /* @__PURE__ */ new Map();
@@ -90286,39 +90295,120 @@ var ImapAampClient = class {
 			await client.logout().catch(() => {});
 		}
 	}
-	async reconcileRecentEmails(limit = 50, opts) {
+	reconcileRecentEmails(limit = 50, opts) {
+		const pending = this.reconcileQueue.catch(() => {}).then(() => this.scanMailboxes(limit, opts));
+		this.reconcileQueue = pending;
+		return pending;
+	}
+	async scanMailboxes(limit, opts) {
 		await this.connectImap();
 		const client = this.imap;
 		if (!client) throw new Error("IMAP connection is unavailable");
-		const lock = await client.getMailboxLock(this.options.imapMailbox ?? "INBOX");
-		try {
-			const uids = await client.search({ all: true }, { uid: true });
-			const list = (uids === false || uids === void 0 ? [] : uids).filter((uid) => opts?.includeHistorical || uid > this.lastUid).slice(-Math.max(1, limit));
-			for (const uid of list) {
-				const message = await client.fetchOne(uid, {
-					uid: true,
-					source: true,
-					internalDate: true
-				}, { uid: true });
-				if (message === false || message === void 0 || !message.source) continue;
-				this.lastUid = Math.max(this.lastUid, uid);
-				await this.processRawMessage(message);
-			}
-			return list.length;
-		} finally {
-			lock.release();
+		const excluded = /* @__PURE__ */ new Set([
+			"\\sent",
+			"\\drafts",
+			"\\trash",
+			"\\junk",
+			"\\all"
+		]);
+		const folders = await client.list();
+		const paths = /* @__PURE__ */ new Set(["INBOX"]);
+		for (const folder of folders) {
+			const flags = [...folder.flags].map((flag) => flag.toLowerCase());
+			if (flags.includes("\\noselect") || flags.includes("\\nonexistent")) continue;
+			if (excluded.has((folder.specialUse ?? "").toLowerCase()) || flags.some((flag) => excluded.has(flag))) continue;
+			paths.add(folder.path);
 		}
+		let count = 0;
+		const failures = [];
+		for (const path of paths) try {
+			const lock = await client.getMailboxLock(path, { readOnly: true });
+			try {
+				const validity = String(client.mailbox && client.mailbox.uidValidity);
+				let cursor = this.mailboxCursors.get(path);
+				if (!cursor || cursor.validity !== validity) {
+					cursor = {
+						validity,
+						lastUid: 0,
+						backlog: /* @__PURE__ */ new Set(),
+						retry: /* @__PURE__ */ new Set()
+					};
+					this.mailboxCursors.set(path, cursor);
+				}
+				const current = cursor;
+				const available = await client.search({ all: true }, { uid: true }) || [];
+				const existing = new Set(available);
+				for (const uid of current.retry) if (!existing.has(uid)) current.retry.delete(uid);
+				for (const uid of current.backlog) if (!existing.has(uid)) current.backlog.delete(uid);
+				for (const uid of available) if (opts?.includeHistorical || uid > current.lastUid) current.backlog.add(uid);
+				for (const uid of available) current.lastUid = Math.max(current.lastUid, uid);
+				const batch = [...current.backlog].sort((a, b) => b - a).slice(0, Math.max(1, limit));
+				const list = [.../* @__PURE__ */ new Set([...current.retry, ...batch])];
+				if (list.length === 0) continue;
+				const headers = await client.fetchAll(list, {
+					uid: true,
+					headers: ["X-AAMP-Intent", "X-AAMP-TaskId"]
+				}, { uid: true });
+				const byUid = new Map(headers.map((message) => [message.uid, message]));
+				for (const uid of list) {
+					const retry = (error) => {
+						current.retry.add(uid);
+						this.emit("error", /* @__PURE__ */ new Error(`IMAP message ${path}/${uid} will be retried: ${describeError(error)}`));
+					};
+					try {
+						const headerMessage = byUid.get(uid);
+						if (!headerMessage?.headers) {
+							current.retry.add(uid);
+							continue;
+						}
+						const headerText = headerMessage.headers.toString("utf8");
+						if (!/^x-aamp-intent:/im.test(headerText) || !/^x-aamp-taskid:/im.test(headerText)) {
+							current.backlog.delete(uid);
+							current.retry.delete(uid);
+							count += 1;
+							continue;
+						}
+						const message = await client.fetchOne(uid, {
+							uid: true,
+							source: true,
+							internalDate: true
+						}, { uid: true });
+						if (!message || !message.source) {
+							current.retry.add(uid);
+							continue;
+						}
+						current.retry.delete(uid);
+						await this.processRawMessage(message, JSON.stringify([path, validity]), retry);
+						current.backlog.delete(uid);
+						count += 1;
+					} catch (error) {
+						retry(error);
+					}
+				}
+			} finally {
+				lock.release();
+			}
+		} catch (error) {
+			failures.push(/* @__PURE__ */ new Error(`IMAP folder ${path}: ${describeError(error)}`));
+		}
+		if (failures.length) throw new AggregateError(failures, failures.map((error) => error.message).join("; "));
+		return count;
 	}
 	async downloadBlob(blobId) {
 		const content = this.blobs.get(blobId);
 		if (!content) throw new Error(`IMAP attachment is no longer available: ${blobId}`);
 		return content;
 	}
-	async processRawMessage(message) {
+	async processRawMessage(message, scope, retry) {
 		const parsed = await (0, import_mailparser.simpleParser)(message.source);
 		const headers = headerMap(parsed);
-		const messageId = headers["message-id"]?.trim() || `<imap-${message.uid}@local>`;
+		const messageId = headers["message-id"]?.trim() || `<imap-${Buffer.from(scope).toString("base64url")}-${message.uid}@local>`;
 		if (this.seenMessageIds.has(messageId)) return;
+		const active = this.pendingMessages.get(messageId);
+		if (active) {
+			active.catch(retry);
+			return;
+		}
 		const from = firstAddress(parsed.from);
 		const to = this.options.email;
 		let subject = parsed.subject ?? headers.subject ?? "";
@@ -90326,7 +90416,7 @@ var ImapAampClient = class {
 		let effectiveHeaders = headers;
 		let effectiveFrom = from;
 		let effectiveAttachments = parsed.attachments.map((attachment, index) => {
-			const blobId = `imap:${message.uid}:${index}`;
+			const blobId = `imap:${scope}:${message.uid}:${index}`;
 			this.blobs.set(blobId, attachment.content);
 			return attachmentRecord(attachment, blobId);
 		});
@@ -90341,25 +90431,18 @@ var ImapAampClient = class {
 		});
 		if (!parsedMessage) return;
 		if ("bodyText" in parsedMessage) parsedMessage.bodyText = bodyText;
-		const received = receivedAt(message);
-		this.seenMessageIds.add(messageId);
-		const result = taskMessageWithMetadata(parsedMessage, received, effectiveAttachments);
-		this.emitMessage(result);
+		const result = taskMessageWithMetadata(parsedMessage, receivedAt(message), effectiveAttachments);
+		const pending = this.emitMessage(result).then(() => {
+			this.seenMessageIds.add(messageId);
+		}).finally(() => {
+			this.pendingMessages.delete(messageId);
+		});
+		this.pendingMessages.set(messageId, pending);
+		pending.catch(retry);
 	}
-	emitMessage(message) {
+	async emitMessage(message) {
 		if (!("intent" in message)) return;
-		switch (message.intent) {
-			case "task.dispatch":
-				this.emit("task.dispatch", message);
-				break;
-			case "task.result":
-				this.emit("task.result", message);
-				break;
-			case "task.help_needed":
-				this.emit("task.help_needed", message);
-				break;
-			case "task.ack": this.emit("task.ack", message);
-		}
+		for (const listener of this.listeners.get(message.intent) ?? []) await listener(message);
 	}
 };
 // ../dsh-aamp-adapter/src/mail-identity.ts
@@ -90597,6 +90680,24 @@ async function resolveMailTransport(input, resolveMx$2 = resolveMx) {
 		receiveProtocol: input.receiveProtocol && input.receiveProtocol !== "auto" ? input.receiveProtocol : defaults.receiveProtocol,
 		authMode: input.authMode && input.authMode !== "auto" ? input.authMode : defaults.authMode
 	};
+}
+// ../dsh-aamp-adapter/src/outbound-policy.ts
+function normalizeAgentInitiativeLevel(value, fallback = 2) {
+	const level = typeof value === "number" && Number.isInteger(value) ? value : Number(value);
+	return level === 1 || level === 2 || level === 3 ? level : fallback;
+}
+function initiativePolicyContext(level) {
+	if (level === 1) return "艾米网络邮件主动性：1（保守）。只发送用户明确要求的邮件、当前任务的必要回复、ACK、任务结果和阻塞求助。不要主动发起新任务、提醒或状态播报。";
+	if (level === 2) return "艾米网络邮件主动性：2（适中）。任务出现实质进展、阻塞或需要用户决策时，主动发送更新。";
+	return "艾米网络邮件主动性：3（积极）。可以主动发送任务跟进、提醒和阶段性汇报。";
+}
+function decideAgentInitiative(input) {
+	if (input.origin !== "agent") return { allowed: true };
+	if (input.level === 1) return {
+		allowed: false,
+		reason: "当前主动性档位为 1，只发送用户明确要求或任务必要的邮件。"
+	};
+	return { allowed: true };
 }
 // ../dsh-aamp-adapter/src/scheduled-tasks.ts
 const DAY_MS = 864e5;
@@ -90889,7 +90990,8 @@ const DEFAULT_CONFIG = {
 	oauthScopes: "",
 	oauthRedirectUri: "",
 	oauthClientSecretRef: "AMI_MAIL_OAUTH_CLIENT_SECRET",
-	oauthTokenRef: "AMI_MAIL_OAUTH_TOKEN"
+	oauthTokenRef: "AMI_MAIL_OAUTH_TOKEN",
+	agentInitiativeLevel: 2
 };
 const DEFAULT_SHARED_MEMORY_USER_URL = "/api/ami/aamp/shared-memory/dashboard/dashboard/memories";
 const SHARED_MEMORY_DASHBOARD_PREFIX = "/api/ami/aamp/shared-memory/dashboard";
@@ -90963,6 +91065,11 @@ const Config = z.object({
 		z.const("allowlisted"),
 		z.const("all")
 	]).default("none").volatile(),
+	agentInitiativeLevel: z.union([
+		z.const(1),
+		z.const(2),
+		z.const(3)
+	]).default(DEFAULT_CONFIG.agentInitiativeLevel).volatile(),
 	inboundPermissionMode: z.union([
 		z.const("full"),
 		z.const("workspace"),
@@ -91131,6 +91238,18 @@ function normalizeHostSchedule(record) {
 	};
 }
 const SEND_APPROVAL_TTL_MS = 6e5;
+const LIVE_ONLY_CONFIG_KEYS = /* @__PURE__ */ new Set([
+	"sendApprovalMode",
+	"agentInitiativeLevel",
+	"inboundPermissionMode",
+	"workspacePath"
+]);
+function volatileConfigRequiresActivation(paths) {
+	return paths.some((path) => {
+		const key = path.at(-1);
+		return key === void 0 || !LIVE_ONLY_CONFIG_KEYS.has(key);
+	});
+}
 /** dsh adapter that maps AAMP task events onto durable dsh Sessions. */
 var DshAampAdapter = class extends Service {
 	static inject = [
@@ -91177,6 +91296,7 @@ var DshAampAdapter = class extends Service {
 	sharedMemoryRetryTimer;
 	pendingSendApprovals = /* @__PURE__ */ new Map();
 	pendingOAuth = /* @__PURE__ */ new Map();
+	initiativePromptDisposer;
 	constructor(ctx, config) {
 		super(ctx, "aamp");
 		this.config = config;
@@ -91197,8 +91317,9 @@ var DshAampAdapter = class extends Service {
 		const runtime = ctx;
 		this.startPromise = runtime.root.loader.await().then(() => this.activate());
 		this.activationQueue = this.startPromise.catch(() => {});
-		runtime.on("loader/volatile-update", () => {
-			this.scheduleActivation();
+		runtime.on("loader/volatile-update", (...args) => {
+			const paths = args[0];
+			if (Array.isArray(paths) && volatileConfigRequiresActivation(paths)) this.scheduleActivation();
 		});
 		runtime.on("credentials/reference-updated", (ref) => {
 			const reference = ref;
@@ -91216,6 +91337,8 @@ var DshAampAdapter = class extends Service {
 				if (this.scheduledRetryTimer !== void 0) clearTimeout(this.scheduledRetryTimer);
 				if (this.sharedMemoryRetryTimer !== void 0) clearTimeout(this.sharedMemoryRetryTimer);
 				this.cancelPendingSendApprovals(/* @__PURE__ */ new Error("AAMP send approval was cancelled because the adapter stopped"));
+				this.initiativePromptDisposer?.();
+				this.initiativePromptDisposer = void 0;
 				this.client?.disconnect();
 				await this.domain?.close();
 			};
@@ -91254,12 +91377,14 @@ var DshAampAdapter = class extends Service {
 		await this.startPromise;
 		this.requireClient();
 		const plan = await this.prepareTaskSend(input, sessionId);
+		const recheckInitiative = () => this.assertOutboundPolicy(plan.origin);
 		const request = this.sendApprovalRequest("task", plan.email, plan.recipients, plan.title, input.bodyText, input.attachments);
 		return this.gateSendApproval({
 			request,
 			recipients: plan.recipients,
 			native: approval,
 			toolName: "aamp_send_task",
+			recheck: recheckInitiative,
 			execute: () => this.executeTaskSend(plan)
 		});
 	}
@@ -91290,6 +91415,8 @@ var DshAampAdapter = class extends Service {
 			partTotal: part.total
 		}));
 		if (input.taskId !== void 0 && (recipients.length > 1 || bodies.length > 1)) throw new Error("A task id can only be reused for one recipient and one body part");
+		const origin = input.origin ?? "user";
+		this.assertOutboundPolicy(origin);
 		return {
 			input,
 			email,
@@ -91297,13 +91424,14 @@ var DshAampAdapter = class extends Service {
 			recipients,
 			groupContexts,
 			bodies,
+			origin,
 			...attachmentRecords ? { attachmentRecords } : {},
 			...sessionId ? { sessionId } : {}
 		};
 	}
 	async executeTaskSend(plan) {
 		const client = this.requireClient();
-		const { input, email, title, recipients, groupContexts, bodies, attachmentRecords, sessionId } = plan;
+		const { input, email, title, recipients, groupContexts, bodies, attachmentRecords, sessionId, origin } = plan;
 		const receipts = [];
 		for (const [recipientIndex, recipient] of recipients.entries()) {
 			const groupContext = groupContexts[recipientIndex];
@@ -91358,6 +91486,7 @@ var DshAampAdapter = class extends Service {
 					intent: "task.dispatch",
 					mailbox: "outbox",
 					status: "received",
+					sendOrigin: origin,
 					sessionId: channel.sessionId,
 					...workspacePath ? { workspacePath } : {},
 					title,
@@ -91417,6 +91546,16 @@ var DshAampAdapter = class extends Service {
 	sendApprovalMode() {
 		const mode = readConfig(this.config.sendApprovalMode);
 		return mode === "all" || mode === "allowlisted" ? "all" : "none";
+	}
+	assertOutboundPolicy(origin) {
+		const decision = decideAgentInitiative({
+			level: this.agentInitiativeLevel(),
+			origin
+		});
+		if (!decision.allowed) throw new Error(decision.reason ?? "当前主动性策略不允许发送这封邮件");
+	}
+	agentInitiativeLevel() {
+		return normalizeAgentInitiativeLevel(readConfig(this.config.agentInitiativeLevel), 2);
 	}
 	inboundPermissionPreset() {
 		switch (readConfig(this.config.inboundPermissionMode)) {
@@ -91478,7 +91617,7 @@ var DshAampAdapter = class extends Service {
 		for (const entry of map.values()) entry.reject?.(reason);
 		map.clear();
 	}
-	createPendingSend(request, execute, waitForResult) {
+	createPendingSend(request, execute, waitForResult, recheck) {
 		const map = this.pendingSendMap();
 		let resolve;
 		let reject;
@@ -91491,7 +91630,8 @@ var DshAampAdapter = class extends Service {
 			state: "pending",
 			execute,
 			...resolve ? { resolve } : {},
-			...reject ? { reject } : {}
+			...reject ? { reject } : {},
+			...recheck ? { recheck } : {}
 		});
 		setTimeout(() => {
 			const current = map.get(request.requestId);
@@ -91527,9 +91667,10 @@ var DshAampAdapter = class extends Service {
 				throw new Error(`AAMP send approval failed: ${error instanceof Error ? error.message : String(error)}`);
 			}
 			if (outcome !== "allowed-once") throw new Error(`AAMP send approval ${outcome}`);
+			input.recheck?.();
 			return input.execute();
 		}
-		const queued = this.createPendingSend(input.request, input.execute, input.native !== void 0);
+		const queued = this.createPendingSend(input.request, input.execute, input.native !== void 0, input.recheck);
 		if (queued.completion !== void 0) return await queued.completion;
 		return {
 			status: "pending-approval",
@@ -91556,6 +91697,7 @@ var DshAampAdapter = class extends Service {
 		if (entry.state !== "pending") throw new Error("AAMP send approval request is already being processed");
 		entry.state = "sending";
 		try {
+			entry.recheck?.();
 			const result = await entry.execute();
 			entry.resolve?.(result);
 			return result;
@@ -91633,6 +91775,8 @@ var DshAampAdapter = class extends Service {
 		if (thread.ownerEmail !== void 0 && thread.ownerEmail.toLowerCase() !== email.toLowerCase()) throw new Error(`AAMP task ${taskId} belongs to another mailbox`);
 		const groupContext = await this.authorizeThreadExchange(thread, email);
 		if (attachmentSize(attachments) > this.config.maxAttachmentBytes) throw new Error(`AAMP attachments exceed ${this.config.maxAttachmentBytes} bytes`);
+		const origin = replySource === "agent" ? "required" : "user";
+		this.assertOutboundPolicy(origin);
 		const attachmentRecords = attachments?.map(attachmentView);
 		return {
 			email,
@@ -91667,6 +91811,7 @@ var DshAampAdapter = class extends Service {
 			status: "delivered",
 			resultStatus: "completed",
 			replySource,
+			sendOrigin: replySource === "agent" ? "required" : "user",
 			output,
 			...attachmentRecords?.length ? { attachments: attachmentRecords } : {},
 			sessionId: thread.sessionId,
@@ -91779,10 +91924,13 @@ var DshAampAdapter = class extends Service {
 		return Object.fromEntries(Object.entries(this.config).map(([key, value]) => [key, readConfig(value)]));
 	}
 	async updateRuntimeConfig(changes) {
+		if (Object.keys(changes).length === 0) return;
+		const requiresActivation = Object.keys(changes).some((key) => !LIVE_ONLY_CONFIG_KEYS.has(key));
 		const settings = this.ctx.get("settings", false);
 		if (settings?.update !== void 0) {
 			const previousQueue = this.activationQueue;
 			await settings.update(CONFIG_NAMESPACE, changes);
+			if (!requiresActivation) return;
 			if (this.activationQueue === previousQueue) this.scheduleActivation();
 			await this.activationQueue;
 			return;
@@ -91792,7 +91940,7 @@ var DshAampAdapter = class extends Service {
 			...changes
 		});
 		if (result !== void 0 && typeof result.then === "function") await result;
-		await this.scheduleActivation();
+		if (requiresActivation) await this.scheduleActivation();
 	}
 	async activeSettingsView(workspacePath) {
 		const active = this.ctx.get("aamp", false);
@@ -91832,6 +91980,7 @@ var DshAampAdapter = class extends Service {
 			imapMailbox: readTextConfig(this.config.imapMailbox) || DEFAULT_CONFIG.imapMailbox,
 			workspacePath: workspacePathOverride ?? this.defaultWorkspacePathSync() ?? "",
 			sendApprovalMode: this.sendApprovalMode(),
+			agentInitiativeLevel: this.agentInitiativeLevel(),
 			inboundPermissionMode: readConfig(this.config.inboundPermissionMode) ?? "workspace",
 			passwordConfigured,
 			passwordWritable,
@@ -91885,9 +92034,12 @@ var DshAampAdapter = class extends Service {
 			imapMailbox: input.imapMailbox === void 0 ? readTextConfig(this.config.imapMailbox) : input.imapMailbox.trim(),
 			...workspacePath ? { workspacePath } : {},
 			sendApprovalMode: input.sendApprovalMode ?? this.sendApprovalMode(),
+			agentInitiativeLevel: input.agentInitiativeLevel ?? this.agentInitiativeLevel(),
 			inboundPermissionMode: input.inboundPermissionMode ?? readConfig(this.config.inboundPermissionMode)
 		};
-		await this.updateRuntimeConfig(configChanges);
+		const currentConfig = this.runtimeConfigSnapshot();
+		const effectiveChanges = Object.fromEntries(Object.entries(configChanges).filter(([key, value]) => !Object.is(currentConfig[key], value)));
+		await this.updateRuntimeConfig(effectiveChanges);
 		return this.activeSettingsView(workspacePath);
 	}
 	async logoutMailbox() {
@@ -91949,6 +92101,7 @@ var DshAampAdapter = class extends Service {
 			workspacePath: this.defaultWorkspacePathSync(),
 			agentPreset: this.config.agentPreset,
 			sendApprovalMode: this.sendApprovalMode(),
+			agentInitiativeLevel: this.agentInitiativeLevel(),
 			mailCapabilities: {
 				authentication: this.smtpReady || this.receiveReady,
 				sending: this.smtpReady,
@@ -92521,6 +92674,7 @@ var DshAampAdapter = class extends Service {
 		this.receiveReady = false;
 		const domain = await this.domainReady;
 		this.domain = domain;
+		this.registerInitiativePrompt();
 		await this.ensureScheduledTasks().catch((error) => {
 			this.ctx.logger.warn(`aamp: scheduled task setup failed: ${String(error)}`);
 		});
@@ -92581,16 +92735,16 @@ var DshAampAdapter = class extends Service {
 			this.client = client;
 			this.bindAckGate(client);
 			client.on("task.dispatch", (task) => {
-				this.runInbound(task.messageId ?? `${task.intent}:${task.taskId}`, () => this.handleDispatch(task));
+				return this.runInbound(task.messageId ?? `${task.intent}:${task.taskId}`, () => this.handleDispatch(task), useImap);
 			});
 			client.on("task.result", (result) => {
-				this.runInbound(result.messageId ?? `${result.intent}:${result.taskId}`, () => this.handleResult(result));
+				return this.runInbound(result.messageId ?? `${result.intent}:${result.taskId}`, () => this.handleResult(result), useImap);
 			});
 			client.on("task.help_needed", (help) => {
-				this.runInbound(help.messageId ?? `${help.intent}:${help.taskId}`, () => this.handleHelp(help));
+				return this.runInbound(help.messageId ?? `${help.intent}:${help.taskId}`, () => this.handleHelp(help), useImap);
 			});
 			client.on("task.ack", (ack) => {
-				this.runInbound(ack.messageId ?? `${ack.intent}:${ack.taskId}`, () => this.handleAck(ack));
+				return this.runInbound(ack.messageId ?? `${ack.intent}:${ack.taskId}`, () => this.handleAck(ack), useImap);
 			});
 			client.on("connected", () => {
 				this.receiveReady = true;
@@ -92635,6 +92789,18 @@ var DshAampAdapter = class extends Service {
 			this.smtpReady = smtpWasReady;
 			this.receiveReady = receiveWasReady;
 		}
+	}
+	registerInitiativePrompt() {
+		if (this.initiativePromptDisposer !== void 0) return;
+		const context = this.ctx;
+		if (typeof context.get !== "function") return;
+		const prompt = context.get("systemPrompt", false);
+		if (prompt?.section === void 0) return;
+		this.initiativePromptDisposer = prompt.section({
+			name: "ami-aamp:agent-initiative",
+			order: 650,
+			text: () => initiativePolicyContext(this.agentInitiativeLevel())
+		});
 	}
 	describeConnectionError(message) {
 		return explainConnectionFailure(message, {
@@ -93520,15 +93686,18 @@ var DshAampAdapter = class extends Service {
 		this.activeDispatches.set(task.messageId, processing);
 		return processing;
 	}
-	runInbound(key, operation) {
-		if (this.activeInbound.get(key)) return;
+	runInbound(key, operation, propagateErrors = false) {
+		const active = this.activeInbound.get(key);
+		if (active) return active;
 		const pending = operation().catch((error) => {
 			const message = error instanceof Error ? error.message : String(error);
 			this.ctx.logger.warn(`aamp: failed to process ${key}: ${message}`);
+			if (propagateErrors) throw error;
 		}).finally(() => {
 			if (this.activeInbound.get(key) === pending) this.activeInbound.delete(key);
 		});
 		this.activeInbound.set(key, pending);
+		return pending;
 	}
 	bindAckGate(client) {
 		const gated = client;
@@ -94247,6 +94416,7 @@ var DshAampAdapter = class extends Service {
 			},
 			execute: async (args, execution) => {
 				const sessionId = execution.agent?.session.id;
+				const origin = execution.agent === void 0 ? "agent" : this.outboundOriginForAgent(execution.agent);
 				const attachmentPaths = Array.isArray(args.attachmentPaths) ? args.attachmentPaths.filter((path) => typeof path === "string") : [];
 				const attachments = attachmentPaths.length > 0 ? await readLocalAttachments(attachmentPaths, this.config.maxAttachmentBytes) : void 0;
 				const receipt = await this.sendTask({
@@ -94256,6 +94426,7 @@ var DshAampAdapter = class extends Service {
 					bodyText: args.bodyText,
 					...args.sessionKey ? { sessionKey: args.sessionKey } : {},
 					...args.parentTaskId ? { parentTaskId: args.parentTaskId } : {},
+					origin,
 					...attachments?.length ? { attachments } : {}
 				}, sessionId, execution.agent === void 0 ? void 0 : {
 					agent: execution.agent,
@@ -94265,6 +94436,13 @@ var DshAampAdapter = class extends Service {
 				return this.formatSendReceipt(receipt);
 			}
 		});
+	}
+	outboundOriginForAgent(agent) {
+		const sessionId = agent.session.id;
+		if (this.scheduledTaskRecords().some((task) => task.retired !== true && task.sessionId === sessionId)) return "scheduled";
+		const events = agent.session.events;
+		const latestTurnStart = [...events].reverse().find((event) => event.type === "turn/start");
+		return [...events].reverse().find((event) => event.type === "user/message" && (latestTurnStart === void 0 || event.seq > latestTurnStart.seq) && isRecord(event.data) && isRecord(event.data.source) && event.data.source.kind === "user") === void 0 ? "agent" : "user";
 	}
 	formatSendReceipt(receipt) {
 		if (receipt.status === "pending-approval") return `AAMP task is waiting for user approval: ${receipt.request.requestId}`;
@@ -94854,6 +95032,7 @@ var DshAampAdapter = class extends Service {
 							...typeof body.imapMailbox === "string" ? { imapMailbox: body.imapMailbox } : {},
 							...typeof body.workspacePath === "string" ? { workspacePath: body.workspacePath } : {},
 							...body.sendApprovalMode === "none" || body.sendApprovalMode === "all" ? { sendApprovalMode: body.sendApprovalMode } : {},
+							...body.agentInitiativeLevel === 1 || body.agentInitiativeLevel === 2 || body.agentInitiativeLevel === 3 ? { agentInitiativeLevel: body.agentInitiativeLevel } : {},
 							...body.inboundPermissionMode === "full" || body.inboundPermissionMode === "workspace" || body.inboundPermissionMode === "approval" ? { inboundPermissionMode: body.inboundPermissionMode } : {},
 							...body.validate === true ? { validate: true } : {}
 						}));

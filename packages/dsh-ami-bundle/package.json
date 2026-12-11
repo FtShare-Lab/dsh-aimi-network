@@ -1,6 +1,6 @@
 {
   "name": "@ami/dsh-ami-bundle",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "艾米网络 AAMP collaboration bundle for dsh",
   "type": "module",
   "main": "lib/index.js",

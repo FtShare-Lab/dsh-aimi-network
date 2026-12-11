@@ -66,6 +66,7 @@ import { ImapAampClient, type MailboxAuth } from './imap-client.ts'
 import { verifyJmapMailboxIdentity } from './mail-identity.ts'
 import { createOAuthAuthorizationRequest, exchangeOAuthCode, fetchOAuthEmail, gmailOAuthDefaults, oauthTokenNeedsRefresh, parseOAuthToken, refreshOAuthToken, revokeOAuthToken, type OAuthProviderConfig } from './oauth.ts'
 import { resolveMailProvider, resolveMailTransport, type MailProvider, type ResolvedMailTransport } from './mail-provider.ts'
+import { decideAgentInitiative, initiativePolicyContext, normalizeAgentInitiativeLevel } from './outbound-policy.ts'
 import {
   DEFAULT_LOCAL_PROGRESS_PROMPT,
   DEFAULT_SCHEDULE_TIME_ZONE,
@@ -243,6 +244,7 @@ const DEFAULT_CONFIG = {
   oauthRedirectUri: '',
   oauthClientSecretRef: 'AMI_MAIL_OAUTH_CLIENT_SECRET',
   oauthTokenRef: 'AMI_MAIL_OAUTH_TOKEN',
+  agentInitiativeLevel: 2 as const,
 } as const
 
 const DEFAULT_SHARED_MEMORY_USER_URL = '/api/ami/aamp/shared-memory/dashboard/dashboard/memories'
@@ -309,6 +311,7 @@ export const Config = z.object({
     z.const('allowlisted'),
     z.const('all'),
   ]).default('none').volatile(),
+  agentInitiativeLevel: z.union([z.const(1), z.const(2), z.const(3)]).default(DEFAULT_CONFIG.agentInitiativeLevel).volatile(),
   inboundPermissionMode: z.union([
     z.const('full'),
     z.const('workspace'),
@@ -554,6 +557,7 @@ interface TaskSendPlan {
   bodies: PlannedTaskBody[]
   attachmentRecords?: AttachmentRecord[]
   sessionId?: string
+  origin: NonNullable<SendTaskInput['origin']>
 }
 
 interface ReplySendPlan {
@@ -581,6 +585,7 @@ interface PendingSendEntry {
   execute: () => Promise<PendingSendExecution>
   resolve?: (value: PendingSendExecution) => void
   reject?: (reason: unknown) => void
+  recheck?: () => void
 }
 
 interface PendingSendQueue {
@@ -617,10 +622,25 @@ interface AampSettingsUpdateInput {
   workspacePath?: string
   sendApprovalMode?: SendApprovalMode
   inboundPermissionMode?: InboundPermissionMode
+  agentInitiativeLevel?: import('./types.ts').AgentInitiativeLevel
   validate?: boolean
 }
 
 const SEND_APPROVAL_TTL_MS = 10 * 60 * 1000
+
+const LIVE_ONLY_CONFIG_KEYS = new Set([
+  'sendApprovalMode',
+  'agentInitiativeLevel',
+  'inboundPermissionMode',
+  'workspacePath',
+])
+
+export function volatileConfigRequiresActivation(paths: readonly (readonly string[])[]): boolean {
+  return paths.some(path => {
+    const key = path.at(-1)
+    return key === undefined || !LIVE_ONLY_CONFIG_KEYS.has(key)
+  })
+}
 
 type RuntimeAampClient = AampClient | ImapAampClient
 
@@ -673,6 +693,7 @@ export default class DshAampAdapter extends Service {
   private sharedMemoryRetryTimer: ReturnType<typeof setTimeout> | undefined
   private readonly pendingSendApprovals = new Map<string, PendingSendEntry>()
   private readonly pendingOAuth = new Map<string, { config: OAuthProviderConfig; email: string; codeVerifier: string }>()
+  private initiativePromptDisposer: (() => void) | undefined
 
   constructor(ctx: Context, config: AdapterConfig) {
     super(ctx, 'aamp')
@@ -707,7 +728,10 @@ export default class DshAampAdapter extends Service {
     }
     this.startPromise = runtime.root.loader.await().then(() => this.activate())
     this.activationQueue = this.startPromise.catch(() => {})
-    runtime.on('loader/volatile-update', () => { void this.scheduleActivation() })
+    runtime.on('loader/volatile-update', (...args: unknown[]) => {
+      const paths = args[0]
+      if (Array.isArray(paths) && volatileConfigRequiresActivation(paths as readonly (readonly string[])[])) void this.scheduleActivation()
+    })
     runtime.on('credentials/reference-updated', ref => {
       const reference = ref as string
       if (
@@ -728,6 +752,8 @@ export default class DshAampAdapter extends Service {
         if (this.scheduledRetryTimer !== undefined) clearTimeout(this.scheduledRetryTimer)
         if (this.sharedMemoryRetryTimer !== undefined) clearTimeout(this.sharedMemoryRetryTimer)
         this.cancelPendingSendApprovals(new Error('AAMP send approval was cancelled because the adapter stopped'))
+        this.initiativePromptDisposer?.()
+        this.initiativePromptDisposer = undefined
         this.client?.disconnect()
         await this.domain?.close()
       }
@@ -775,12 +801,14 @@ export default class DshAampAdapter extends Service {
     await this.startPromise
     this.requireClient()
     const plan = await this.prepareTaskSend(input, sessionId)
+    const recheckInitiative = () => this.assertOutboundPolicy(plan.origin)
     const request = this.sendApprovalRequest('task', plan.email, plan.recipients, plan.title, input.bodyText, input.attachments)
     return this.gateSendApproval({
       request,
       recipients: plan.recipients,
       native: approval,
       toolName: 'aamp_send_task',
+      recheck: recheckInitiative,
       execute: () => this.executeTaskSend(plan),
     })
   }
@@ -820,12 +848,14 @@ export default class DshAampAdapter extends Service {
     if (input.taskId !== undefined && (recipients.length > 1 || bodies.length > 1)) {
       throw new Error('A task id can only be reused for one recipient and one body part')
     }
-    return { input, email, title, recipients, groupContexts, bodies, ...(attachmentRecords ? { attachmentRecords } : {}), ...(sessionId ? { sessionId } : {}) }
+    const origin = input.origin ?? 'user'
+    this.assertOutboundPolicy(origin)
+    return { input, email, title, recipients, groupContexts, bodies, origin, ...(attachmentRecords ? { attachmentRecords } : {}), ...(sessionId ? { sessionId } : {}) }
   }
 
   private async executeTaskSend(plan: TaskSendPlan): Promise<SendTaskReceipt> {
     const client = this.requireClient()
-    const { input, email, title, recipients, groupContexts, bodies, attachmentRecords, sessionId } = plan
+    const { input, email, title, recipients, groupContexts, bodies, attachmentRecords, sessionId, origin } = plan
     const receipts: SendTaskReceipt[] = []
     for (const [recipientIndex, recipient] of recipients.entries()) {
       const groupContext = groupContexts[recipientIndex] as GroupContext
@@ -880,6 +910,7 @@ export default class DshAampAdapter extends Service {
           intent: 'task.dispatch',
           mailbox: 'outbox',
           status: 'received',
+          sendOrigin: origin,
           sessionId: channel.sessionId,
           ...(workspacePath ? { workspacePath } : {}),
           title,
@@ -933,6 +964,15 @@ export default class DshAampAdapter extends Service {
   private sendApprovalMode(): SendApprovalMode {
     const mode = readConfig(this.config.sendApprovalMode)
     return mode === 'all' || mode === 'allowlisted' ? 'all' : 'none'
+  }
+
+  private assertOutboundPolicy(origin: NonNullable<SendTaskInput['origin']>): void {
+    const decision = decideAgentInitiative({ level: this.agentInitiativeLevel(), origin })
+    if (!decision.allowed) throw new Error(decision.reason ?? '当前主动性策略不允许发送这封邮件')
+  }
+
+  private agentInitiativeLevel(): import('./types.ts').AgentInitiativeLevel {
+    return normalizeAgentInitiativeLevel(readConfig(this.config.agentInitiativeLevel), 2)
   }
 
   private inboundPermissionPreset(): string {
@@ -1022,7 +1062,7 @@ export default class DshAampAdapter extends Service {
     map.clear()
   }
 
-  private createPendingSend(request: SendApprovalRequest, execute: () => Promise<PendingSendExecution>, waitForResult: boolean): PendingSendQueue {
+  private createPendingSend(request: SendApprovalRequest, execute: () => Promise<PendingSendExecution>, waitForResult: boolean, recheck?: () => void): PendingSendQueue {
     const map = this.pendingSendMap()
     let resolve: ((value: PendingSendExecution) => void) | undefined
     let reject: ((reason: unknown) => void) | undefined
@@ -1038,6 +1078,7 @@ export default class DshAampAdapter extends Service {
       execute,
       ...(resolve ? { resolve } : {}),
       ...(reject ? { reject } : {}),
+      ...(recheck ? { recheck } : {}),
     })
     const timer = setTimeout(() => {
       const current = map.get(request.requestId)
@@ -1055,6 +1096,7 @@ export default class DshAampAdapter extends Service {
     recipients: readonly string[]
     native?: NativeApprovalContext
     toolName: string
+    recheck?: () => void
     execute: () => Promise<T>
   }): Promise<T | { status: 'pending-approval'; request: SendApprovalRequest }> {
     if (!this.sendNeedsApproval(input.recipients)) return input.execute()
@@ -1078,9 +1120,10 @@ export default class DshAampAdapter extends Service {
         throw new Error(`AAMP send approval failed: ${error instanceof Error ? error.message : String(error)}`)
       }
       if (outcome !== 'allowed-once') throw new Error(`AAMP send approval ${outcome}`)
+      input.recheck?.()
       return input.execute()
     }
-    const queued = this.createPendingSend(input.request, input.execute, input.native !== undefined)
+    const queued = this.createPendingSend(input.request, input.execute, input.native !== undefined, input.recheck)
     if (queued.completion !== undefined) return await queued.completion as T
     return { status: 'pending-approval', request: queued.request }
   }
@@ -1110,6 +1153,7 @@ export default class DshAampAdapter extends Service {
     if (entry.state !== 'pending') throw new Error('AAMP send approval request is already being processed')
     entry.state = 'sending'
     try {
+      entry.recheck?.()
       const result = await entry.execute()
       entry.resolve?.(result)
       return result
@@ -1200,6 +1244,8 @@ export default class DshAampAdapter extends Service {
     if (attachmentSize(attachments) > this.config.maxAttachmentBytes) {
       throw new Error(`AAMP attachments exceed ${this.config.maxAttachmentBytes} bytes`)
     }
+    const origin = replySource === 'agent' ? 'required' : 'user'
+    this.assertOutboundPolicy(origin)
     const attachmentRecords = attachments?.map(attachmentView)
     return { email, taskId, output, replySource, thread, groupContext, ...(attachments ? { attachments } : {}), ...(attachmentRecords ? { attachmentRecords } : {}) }
   }
@@ -1226,6 +1272,7 @@ export default class DshAampAdapter extends Service {
       status: 'delivered',
       resultStatus: 'completed',
       replySource,
+      sendOrigin: replySource === 'agent' ? 'required' : 'user',
       output,
       ...(attachmentRecords?.length ? { attachments: attachmentRecords } : {}),
       sessionId: thread.sessionId,
@@ -1352,6 +1399,8 @@ export default class DshAampAdapter extends Service {
   }
 
   private async updateRuntimeConfig(changes: Record<string, unknown>): Promise<void> {
+    if (Object.keys(changes).length === 0) return
+    const requiresActivation = Object.keys(changes).some(key => !LIVE_ONLY_CONFIG_KEYS.has(key))
     const settings = this.ctx.get('settings', false) as unknown as { update(namespace: string, patch: Record<string, unknown>): Promise<void> } | undefined
     if (settings?.update !== undefined) {
       // Settings updates are written to the active profile patch before the
@@ -1362,6 +1411,7 @@ export default class DshAampAdapter extends Service {
       // The loader applies volatile settings asynchronously. Wait for the
       // activation scheduled by loader/volatile-update before reporting the
       // save as complete, so the next request observes the new runtime.
+      if (!requiresActivation) return
       if (this.activationQueue === previousQueue) void this.scheduleActivation()
       await this.activationQueue
       return
@@ -1371,7 +1421,7 @@ export default class DshAampAdapter extends Service {
     // normal web profile has dsh-settings and therefore takes the durable path.
     const result = this.ctx.fiber.update({ ...this.runtimeConfigSnapshot(), ...changes })
     if (result !== undefined && typeof (result as PromiseLike<unknown>).then === 'function') await result
-    await this.scheduleActivation()
+    if (requiresActivation) await this.scheduleActivation()
   }
 
   private async activeSettingsView(workspacePath?: string): Promise<Record<string, unknown>> {
@@ -1413,6 +1463,7 @@ export default class DshAampAdapter extends Service {
       imapMailbox: readTextConfig(this.config.imapMailbox) || DEFAULT_CONFIG.imapMailbox,
       workspacePath: workspacePathOverride ?? this.defaultWorkspacePathSync() ?? '',
       sendApprovalMode: this.sendApprovalMode(),
+      agentInitiativeLevel: this.agentInitiativeLevel(),
       inboundPermissionMode: readConfig(this.config.inboundPermissionMode) ?? 'workspace',
       passwordConfigured,
       passwordWritable,
@@ -1469,9 +1520,14 @@ export default class DshAampAdapter extends Service {
       imapMailbox: input.imapMailbox === undefined ? readTextConfig(this.config.imapMailbox) : input.imapMailbox.trim(),
       ...(workspacePath ? { workspacePath } : {}),
       sendApprovalMode: input.sendApprovalMode ?? this.sendApprovalMode(),
+      agentInitiativeLevel: input.agentInitiativeLevel ?? this.agentInitiativeLevel(),
       inboundPermissionMode: input.inboundPermissionMode ?? readConfig(this.config.inboundPermissionMode),
     }
-    await this.updateRuntimeConfig(configChanges)
+    const currentConfig = this.runtimeConfigSnapshot()
+    const effectiveChanges = Object.fromEntries(
+      Object.entries(configChanges).filter(([key, value]) => !Object.is(currentConfig[key], value)),
+    )
+    await this.updateRuntimeConfig(effectiveChanges)
     return this.activeSettingsView(workspacePath)
   }
 
@@ -1526,6 +1582,7 @@ export default class DshAampAdapter extends Service {
       workspacePath: this.defaultWorkspacePathSync(),
       agentPreset: this.config.agentPreset,
       sendApprovalMode: this.sendApprovalMode(),
+      agentInitiativeLevel: this.agentInitiativeLevel(),
       mailCapabilities: {
         authentication: this.smtpReady || this.receiveReady,
         sending: this.smtpReady,
@@ -2161,6 +2218,7 @@ export default class DshAampAdapter extends Service {
     this.receiveReady = false
     const domain = await this.domainReady
     this.domain = domain
+    this.registerInitiativePrompt()
     await this.ensureScheduledTasks().catch(error => {
       this.ctx.logger.warn(`aamp: scheduled task setup failed: ${String(error)}`)
     })
@@ -2226,16 +2284,16 @@ export default class DshAampAdapter extends Service {
       this.client = client
       this.bindAckGate(client)
       client.on('task.dispatch', task => {
-        this.runInbound(task.messageId ?? `${task.intent}:${task.taskId}`, () => this.handleDispatch(task))
+        return this.runInbound(task.messageId ?? `${task.intent}:${task.taskId}`, () => this.handleDispatch(task), useImap)
       })
       client.on('task.result', result => {
-        this.runInbound(result.messageId ?? `${result.intent}:${result.taskId}`, () => this.handleResult(result))
+        return this.runInbound(result.messageId ?? `${result.intent}:${result.taskId}`, () => this.handleResult(result), useImap)
       })
       client.on('task.help_needed', help => {
-        this.runInbound(help.messageId ?? `${help.intent}:${help.taskId}`, () => this.handleHelp(help))
+        return this.runInbound(help.messageId ?? `${help.intent}:${help.taskId}`, () => this.handleHelp(help), useImap)
       })
       client.on('task.ack', ack => {
-        this.runInbound(ack.messageId ?? `${ack.intent}:${ack.taskId}`, () => this.handleAck(ack))
+        return this.runInbound(ack.messageId ?? `${ack.intent}:${ack.taskId}`, () => this.handleAck(ack), useImap)
       })
       client.on('connected', () => { this.receiveReady = true; this.lastError = undefined })
       client.on('error', error => {
@@ -2282,6 +2340,23 @@ export default class DshAampAdapter extends Service {
       this.smtpReady = smtpWasReady
       this.receiveReady = receiveWasReady
     }
+  }
+
+  private registerInitiativePrompt(): void {
+    if (this.initiativePromptDisposer !== undefined) return
+    const context = this.ctx as Context & {
+      get?: (name: string, required?: boolean) => unknown
+    }
+    if (typeof context.get !== 'function') return
+    const prompt = context.get('systemPrompt', false) as {
+      section?: (input: { name: string; order: number; text: () => string }) => () => void
+    } | undefined
+    if (prompt?.section === undefined) return
+    this.initiativePromptDisposer = prompt.section({
+      name: 'ami-aamp:agent-initiative',
+      order: 650,
+      text: () => initiativePolicyContext(this.agentInitiativeLevel()),
+    })
   }
 
   private describeConnectionError(message: string): string {
@@ -3269,18 +3344,20 @@ export default class DshAampAdapter extends Service {
     return processing
   }
 
-  private runInbound(key: string, operation: () => Promise<void>): void {
+  private runInbound(key: string, operation: () => Promise<void>, propagateErrors = false): Promise<void> {
     const active = this.activeInbound.get(key)
-    if (active) return
+    if (active) return active
     const pending = operation()
       .catch(error => {
         const message = error instanceof Error ? error.message : String(error)
         this.ctx.logger.warn(`aamp: failed to process ${key}: ${message}`)
+        if (propagateErrors) throw error
       })
       .finally(() => {
         if (this.activeInbound.get(key) === pending) this.activeInbound.delete(key)
       })
     this.activeInbound.set(key, pending)
+    return pending
   }
 
   private bindAckGate(client: RuntimeAampClient): void {
@@ -4040,6 +4117,9 @@ export default class DshAampAdapter extends Service {
       },
       execute: async (args, execution) => {
         const sessionId = execution.agent?.session.id
+        const origin = execution.agent === undefined
+          ? 'agent'
+          : this.outboundOriginForAgent(execution.agent)
         const attachmentPaths = Array.isArray(args.attachmentPaths)
           ? args.attachmentPaths.filter((path): path is string => typeof path === 'string')
           : []
@@ -4053,6 +4133,7 @@ export default class DshAampAdapter extends Service {
           bodyText: args.bodyText,
           ...(args.sessionKey ? { sessionKey: args.sessionKey } : {}),
           ...(args.parentTaskId ? { parentTaskId: args.parentTaskId } : {}),
+          origin,
           ...(attachments?.length ? { attachments } : {}),
         }, sessionId, execution.agent === undefined ? undefined : {
           agent: execution.agent,
@@ -4062,6 +4143,19 @@ export default class DshAampAdapter extends Service {
         return this.formatSendReceipt(receipt)
       },
     })
+  }
+
+  private outboundOriginForAgent(agent: NonNullable<ToolRunContext['agent']>): 'user' | 'agent' | 'scheduled' {
+    const sessionId = agent.session.id
+    if (this.scheduledTaskRecords().some(task => task.retired !== true && task.sessionId === sessionId)) return 'scheduled'
+    const events = agent.session.events
+    const latestTurnStart = [...events].reverse().find(event => event.type === 'turn/start')
+    const directUserMessage = [...events].reverse().find(event => event.type === 'user/message'
+      && (latestTurnStart === undefined || event.seq > latestTurnStart.seq)
+      && isRecord(event.data)
+      && isRecord(event.data.source)
+      && event.data.source.kind === 'user')
+    return directUserMessage === undefined ? 'agent' : 'user'
   }
 
   private formatSendReceipt(receipt: SendTaskResult): string {
@@ -4503,6 +4597,7 @@ export default class DshAampAdapter extends Service {
               ...(typeof body.imapMailbox === 'string' ? { imapMailbox: body.imapMailbox } : {}),
               ...(typeof body.workspacePath === 'string' ? { workspacePath: body.workspacePath } : {}),
               ...(body.sendApprovalMode === 'none' || body.sendApprovalMode === 'all' ? { sendApprovalMode: body.sendApprovalMode } : {}),
+              ...(body.agentInitiativeLevel === 1 || body.agentInitiativeLevel === 2 || body.agentInitiativeLevel === 3 ? { agentInitiativeLevel: body.agentInitiativeLevel } : {}),
               ...(body.inboundPermissionMode === 'full' || body.inboundPermissionMode === 'workspace' || body.inboundPermissionMode === 'approval' ? { inboundPermissionMode: body.inboundPermissionMode } : {}),
               ...(body.validate === true ? { validate: true } : {}),
             }))

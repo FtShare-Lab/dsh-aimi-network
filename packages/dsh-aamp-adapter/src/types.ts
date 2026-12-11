@@ -45,12 +45,16 @@ export interface AdapterConfig {
   permissionPreset: Volatile<string>
   inboundPermissionMode: Volatile<InboundPermissionMode>
   sendApprovalMode: Volatile<SendApprovalMode>
+  agentInitiativeLevel: Volatile<AgentInitiativeLevel>
 }
 
 export type MailAuthMode = 'auto' | 'password' | 'oauth2'
 export type MailReceiveProtocol = 'auto' | 'jmap' | 'imap'
 
 export type SendApprovalMode = 'none' | 'allowlisted' | 'all'
+
+export type AgentInitiativeLevel = 1 | 2 | 3
+export type OutboundOrigin = 'user' | 'agent' | 'required' | 'scheduled'
 
 export type InboundPermissionMode = 'full' | 'workspace' | 'approval'
 
@@ -64,6 +68,7 @@ export interface SendTaskInput {
   sessionKey?: string
   workspacePath?: string
   attachments?: AampAttachment[]
+  origin?: OutboundOrigin
 }
 
 export interface SendTaskReceipt {
@@ -122,6 +127,7 @@ export interface AampTaskMessage {
   error?: string
   attachments?: AttachmentRecord[]
   replySource?: 'agent' | 'user'
+  sendOrigin?: OutboundOrigin
   status: string
   timestamp: string
   groupId?: string
@@ -175,6 +181,7 @@ export interface AampStatusView {
   sharedMemoryError?: string
   sharedMemoryPending?: number
   sendApprovalMode?: SendApprovalMode
+  agentInitiativeLevel?: AgentInitiativeLevel
   allowedSenders?: string[]
   mailCapabilities?: {
     authentication: boolean

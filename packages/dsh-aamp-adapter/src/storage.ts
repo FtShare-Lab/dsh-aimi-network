@@ -26,6 +26,8 @@ export const deliverySchema = z.object({
   error: z.string().optional(),
   resultStatus: z.enum(['completed', 'rejected', 'help_needed']).optional(),
   replySource: z.enum(['agent', 'user']).optional(),
+  sendOrigin: z.enum(['user', 'agent', 'required', 'scheduled']).optional(),
+  initiativeKey: z.string().optional(),
   title: z.string().optional(),
   bodyText: z.string().optional(),
   output: z.string().optional(),

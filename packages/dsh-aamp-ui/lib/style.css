@@ -147,6 +147,16 @@
   display: grid;
 }
 
+.w_QmIa_rangeRow {
+  align-items: center;
+  gap: 10px;
+  display: flex;
+}
+
+.w_QmIa_rangeRow .w_QmIa_input {
+  flex: 1;
+}
+
 .w_QmIa_settingsAdvanced {
   border-top: 1px solid var(--dsw-alias-divider-default);
   padding: 14px 0 0;

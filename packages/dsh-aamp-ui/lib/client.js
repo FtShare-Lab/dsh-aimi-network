@@ -112,6 +112,7 @@ window.__ModuleLoader__.load({
 			"projectStatus_help_needed": "w_QmIa_projectStatus_help_needed",
 			"projectStatus_pending": "w_QmIa_projectStatus_pending",
 			"projectStatus_rejected": "w_QmIa_projectStatus_rejected",
+			"rangeRow": "w_QmIa_rangeRow",
 			"replyState": "w_QmIa_replyState",
 			"replyStateDot": "w_QmIa_replyStateDot",
 			"replyTextarea": "w_QmIa_replyTextarea",
@@ -947,6 +948,7 @@ window.__ModuleLoader__.load({
 			const [settings, setSettings] = (0, react.useState)();
 			const [email, setEmail] = (0, react.useState)("");
 			const [approvalMode, setApprovalMode] = (0, react.useState)("none");
+			const [initiativeLevel, setInitiativeLevel] = (0, react.useState)(2);
 			const [inboundPermissionMode, setInboundPermissionMode] = (0, react.useState)("workspace");
 			const [mailProvider, setMailProvider] = (0, react.useState)("auto");
 			const [mailReceiveProtocol, setMailReceiveProtocol] = (0, react.useState)("auto");
@@ -958,7 +960,6 @@ window.__ModuleLoader__.load({
 			const [imapHost, setImapHost] = (0, react.useState)("");
 			const [imapPort, setImapPort] = (0, react.useState)("993");
 			const [imapSecure, setImapSecure] = (0, react.useState)(true);
-			const [imapMailbox, setImapMailbox] = (0, react.useState)("INBOX");
 			const [allowedSenders, setAllowedSenders] = (0, react.useState)([]);
 			const [allowedSender, setAllowedSender] = (0, react.useState)("");
 			const [allowlistBusy, setAllowlistBusy] = (0, react.useState)(false);
@@ -974,6 +975,7 @@ window.__ModuleLoader__.load({
 					setSettings(next);
 					setEmail(next.email);
 					setApprovalMode(next.sendApprovalMode);
+					setInitiativeLevel(next.agentInitiativeLevel);
 					setInboundPermissionMode(next.inboundPermissionMode);
 					setMailProvider(next.mailProvider);
 					setMailReceiveProtocol(next.mailReceiveProtocol);
@@ -984,7 +986,6 @@ window.__ModuleLoader__.load({
 					setImapHost(next.imapHost);
 					setImapPort(String(next.imapPort));
 					setImapSecure(next.imapSecure);
-					setImapMailbox(next.imapMailbox);
 					if (next.email.trim()) api("/api/ami/aamp/allowlist", { cache: "no-store" }).then((value) => {
 						if (active) setAllowedSenders(value.senders);
 					}).catch((caught) => {
@@ -997,7 +998,7 @@ window.__ModuleLoader__.load({
 					active = false;
 				};
 			}, []);
-			const persist = async (validate, approvalModeOverride = approvalMode, inboundPermissionModeOverride = inboundPermissionMode) => {
+			const persist = async (validate, approvalModeOverride = approvalMode, inboundPermissionModeOverride = inboundPermissionMode, initiativeLevelOverride = initiativeLevel) => {
 				const result = await api("/api/ami/aamp/settings", {
 					method: "PUT",
 					body: JSON.stringify({
@@ -1012,9 +1013,9 @@ window.__ModuleLoader__.load({
 						imapHost,
 						imapPort: Number(imapPort),
 						imapSecure,
-						imapMailbox,
 						workspacePath,
 						sendApprovalMode: approvalModeOverride,
+						agentInitiativeLevel: initiativeLevelOverride,
 						inboundPermissionMode: inboundPermissionModeOverride,
 						...validate ? { validate: true } : {}
 					})
@@ -1074,6 +1075,17 @@ window.__ModuleLoader__.load({
 					await onSaved();
 				} catch (caught) {
 					setInboundPermissionMode(previousMode);
+					setError(caught instanceof Error ? caught.message : String(caught));
+				}
+			};
+			const changeInitiativeLevel = async (level) => {
+				const previousLevel = initiativeLevel;
+				setInitiativeLevel(level);
+				try {
+					await persist(false, approvalMode, inboundPermissionMode, level);
+					await onSaved();
+				} catch (caught) {
+					setInitiativeLevel(previousLevel);
 					setError(caught instanceof Error ? caught.message : String(caught));
 				}
 			};
@@ -1180,6 +1192,23 @@ window.__ModuleLoader__.load({
 										value: "all",
 										children: t("sendApprovalAll")
 									})]
+								})]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+								className: AampBody_module_default.label,
+								children: [t("agentInitiative"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: AampBody_module_default.rangeRow,
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+										className: AampBody_module_default.input,
+										type: "range",
+										min: "1",
+										max: "3",
+										step: "1",
+										value: initiativeLevel,
+										onChange: (event) => {
+											changeInitiativeLevel(Number(event.target.value));
+										}
+									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: initiativeLevel })]
 								})]
 							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
@@ -1398,16 +1427,6 @@ window.__ModuleLoader__.load({
 											value: "false",
 											children: t("disabled")
 										})]
-									})]
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-									className: AampBody_module_default.label,
-									children: [t("imapMailbox"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-										className: AampBody_module_default.input,
-										value: imapMailbox,
-										onChange: (event) => {
-											setImapMailbox(event.target.value);
-										}
 									})]
 								})
 							]
@@ -2496,6 +2515,7 @@ window.__ModuleLoader__.load({
 			"sendApprovalMode": "邮件发送审批",
 			"sendApprovalNone": "全部同意",
 			"sendApprovalAll": "需审批",
+			"agentInitiative": "Agent 主动性（1-3）",
 			"sendApprovalTitle": "邮件发送审批",
 			"sendApprovalExpires": "有效期至",
 			"sendApprovalFrom": "发件人",
@@ -2687,6 +2707,7 @@ window.__ModuleLoader__.load({
 			"sendApprovalMode": "邮件发送审批",
 			"sendApprovalNone": "全部同意",
 			"sendApprovalAll": "需审批",
+			"agentInitiative": "Agent initiative (1-3)",
 			"sendApprovalTitle": "邮件发送审批",
 			"sendApprovalExpires": "有效期至",
 			"sendApprovalFrom": "发件人",

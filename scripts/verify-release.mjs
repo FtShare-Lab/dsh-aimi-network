@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readFile, readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -12,6 +13,12 @@ const archives = (await readdir(dist))
   .sort((left, right) => versionOf(left).localeCompare(versionOf(right), undefined, { numeric: true }))
 const archive = process.argv[2] ?? join(dist, archives.at(-1) ?? '')
 try { await readFile(archive) } catch { throw new Error(`Release archive not found: ${archive}`) }
+const checksumFile = archive.replace(/\.tgz$/, '.sha256')
+const checksumText = await readFile(checksumFile, 'utf8').catch(() => '')
+const checksumMatch = /^(?<digest>[a-f0-9]{64})\s+\S+\s*$/i.exec(checksumText.trim())
+if (checksumMatch === null) throw new Error(`Release checksum not found or malformed: ${checksumFile}`)
+const actualChecksum = createHash('sha256').update(await readFile(archive)).digest('hex')
+if (checksumMatch.groups?.digest?.toLowerCase() !== actualChecksum) throw new Error(`Release checksum does not match: ${archive}`)
 
 const list = execFileSync('tar', ['-tzf', archive], tarOptions)
 const required = [
@@ -30,8 +37,14 @@ const required = [
   'package/skills/git-collaboration/SKILL.md',
   'package/skills/daily-work-report/SKILL.md',
   'package/skills/ami-install/SKILL.md',
+  'package/skills/ami-network-update/SKILL.md',
 ]
 for (const file of required) if (!list.split('\n').includes(file)) throw new Error(`Release is missing ${file}`)
+
+const updateSkill = execFileSync('tar', ['-xOf', archive, 'package/skills/ami-network-update/SKILL.md'], tarOptions)
+if (!/^---\n[\s\S]*^name:\s*ami-network-update\s*$/m.test(updateSkill) || !/^description:\s*.+$/m.test(updateSkill)) {
+  throw new Error('Release update Skill does not contain valid frontmatter')
+}
 
 const manifest = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], tarOptions))
 const patch = execFileSync('tar', ['-xOf', archive, 'package/cordis.patch.yml'], tarOptions)

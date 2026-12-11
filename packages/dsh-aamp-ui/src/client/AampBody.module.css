@@ -16,6 +16,8 @@
 .settingsPanel { display: grid; min-height: 0; flex: 1; align-content: start; gap: 18px; overflow: auto; padding: 22px; }
 .settingsHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .settingsGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px 18px; }
+.rangeRow { display: flex; align-items: center; gap: 10px; }
+.rangeRow .input { flex: 1; }
 .settingsAdvanced { padding: 14px 0 0; border-top: 1px solid var(--dsw-alias-divider-default); }
 .settingsAdvanced summary { cursor: pointer; color: var(--dsw-alias-label-secondary); font-size: 13px; font-weight: 650; }
 .settingsActions { display: flex; justify-content: flex-start; gap: 8px; }

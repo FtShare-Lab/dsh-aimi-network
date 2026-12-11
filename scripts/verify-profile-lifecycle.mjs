@@ -8,6 +8,7 @@ const root = resolve(import.meta.dirname, '..')
 const defaultArchive = (await readdir(join(root, 'dist'))).filter(name => name.endsWith('.tgz')).sort().at(-1)
 const archive = resolve(process.argv[2] || (defaultArchive ? join(root, 'dist', defaultArchive) : ''))
 if (!archive || !existsSync(archive)) throw new Error(`release archive not found: ${archive}`)
+const expectedVersion = JSON.parse(await readFile(join(root, 'packages/dsh-ami-bundle/package.json'), 'utf8')).version
 
 const work = await mkdtemp(join(tmpdir(), 'ami2-profile-lifecycle-'))
 try {
@@ -35,7 +36,7 @@ try {
   const preservedBefore = await Promise.all([readFile(credentials), readFile(legacyData), readFile(join(state, 'threads.json'))])
   await install()
   const installedManifest = JSON.parse(await readFile(join(plugin, 'package.json'), 'utf8'))
-  if (installedManifest.version !== '1.0.0') throw new Error(`unexpected installed version: ${installedManifest.version}`)
+  if (installedManifest.version !== expectedVersion) throw new Error(`unexpected installed version: ${installedManifest.version}`)
   const afterUpdate = await Promise.all([readFile(credentials), readFile(legacyData), readFile(join(state, 'threads.json'))])
   if (preservedBefore.some((value, index) => !value.equals(afterUpdate[index]))) throw new Error('profile state changed during update')
   await rm(plugin, { recursive: true, force: true })

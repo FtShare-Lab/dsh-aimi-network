@@ -504,6 +504,7 @@ interface AampSettingsView {
   imapMailbox: string
   workspacePath: string
   sendApprovalMode: 'none' | 'all'
+  agentInitiativeLevel: 1 | 2 | 3
   inboundPermissionMode: 'full' | 'workspace' | 'approval'
   passwordConfigured: boolean
   passwordWritable: boolean
@@ -514,6 +515,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
   const [settings, setSettings] = useState<AampSettingsView>()
   const [email, setEmail] = useState('')
   const [approvalMode, setApprovalMode] = useState<AampSettingsView['sendApprovalMode']>('none')
+  const [initiativeLevel, setInitiativeLevel] = useState<AampSettingsView['agentInitiativeLevel']>(2)
   const [inboundPermissionMode, setInboundPermissionMode] = useState<AampSettingsView['inboundPermissionMode']>('workspace')
   const [mailProvider, setMailProvider] = useState<AampSettingsView['mailProvider']>('auto')
   const [mailReceiveProtocol, setMailReceiveProtocol] = useState<AampSettingsView['mailReceiveProtocol']>('auto')
@@ -525,7 +527,6 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
   const [imapHost, setImapHost] = useState('')
   const [imapPort, setImapPort] = useState('993')
   const [imapSecure, setImapSecure] = useState(true)
-  const [imapMailbox, setImapMailbox] = useState('INBOX')
   const [allowedSenders, setAllowedSenders] = useState<string[]>([])
   const [allowedSender, setAllowedSender] = useState('')
   const [allowlistBusy, setAllowlistBusy] = useState(false)
@@ -541,6 +542,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
       setSettings(next)
       setEmail(next.email)
       setApprovalMode(next.sendApprovalMode)
+      setInitiativeLevel(next.agentInitiativeLevel)
       setInboundPermissionMode(next.inboundPermissionMode)
       setMailProvider(next.mailProvider)
       setMailReceiveProtocol(next.mailReceiveProtocol)
@@ -551,12 +553,11 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
       setImapHost(next.imapHost)
       setImapPort(String(next.imapPort))
       setImapSecure(next.imapSecure)
-      setImapMailbox(next.imapMailbox)
       if (next.email.trim()) void api<{ senders: string[] }>('/api/ami/aamp/allowlist', { cache: 'no-store' }).then(value => { if (active) setAllowedSenders(value.senders) }).catch(caught => { if (active) setError(caught instanceof Error ? caught.message : String(caught)) })
     }).catch(caught => { if (active) setError(caught instanceof Error ? caught.message : String(caught)) })
     return () => { active = false }
   }, [])
-  const persist = async (validate: boolean, approvalModeOverride = approvalMode, inboundPermissionModeOverride = inboundPermissionMode): Promise<AampSettingsView> => {
+  const persist = async (validate: boolean, approvalModeOverride = approvalMode, inboundPermissionModeOverride = inboundPermissionMode, initiativeLevelOverride = initiativeLevel): Promise<AampSettingsView> => {
     const result = await api<AampSettingsView>('/api/ami/aamp/settings', {
       method: 'PUT',
       body: JSON.stringify({
@@ -571,9 +572,9 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
         imapHost,
         imapPort: Number(imapPort),
         imapSecure,
-        imapMailbox,
         workspacePath,
         sendApprovalMode: approvalModeOverride,
+        agentInitiativeLevel: initiativeLevelOverride,
         inboundPermissionMode: inboundPermissionModeOverride,
         ...(validate ? { validate: true } : {}),
       }),
@@ -627,6 +628,17 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
       setError(caught instanceof Error ? caught.message : String(caught))
     }
   }
+  const changeInitiativeLevel = async (level: AampSettingsView['agentInitiativeLevel']): Promise<void> => {
+    const previousLevel = initiativeLevel
+    setInitiativeLevel(level)
+    try {
+      await persist(false, approvalMode, inboundPermissionMode, level)
+      await onSaved()
+    } catch (caught) {
+      setInitiativeLevel(previousLevel)
+      setError(caught instanceof Error ? caught.message : String(caught))
+    }
+  }
   const authorizeOAuth = async (): Promise<void> => {
     setBusy(true); setError(undefined)
     try {
@@ -665,6 +677,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
     <div className={css.settingsGrid}>
       <label className={css.label}>{t('inboundPermissionMode')}<select className={css.input} value={inboundPermissionMode} onChange={event => { void changeInboundPermissionMode(event.target.value as AampSettingsView['inboundPermissionMode']) }}><option value="full">{t('inboundPermissionFull')}</option><option value="workspace">{t('inboundPermissionWorkspace')}</option><option value="approval">{t('inboundPermissionApproval')}</option></select></label>
       <label className={css.label}>{t('sendApprovalMode')}<select className={css.input} value={approvalMode} onChange={event => { void changeApprovalMode(event.target.value as 'none' | 'all') }}><option value="none">{t('sendApprovalNone')}</option><option value="all">{t('sendApprovalAll')}</option></select></label>
+      <label className={css.label}>{t('agentInitiative')}<span className={css.rangeRow}><input className={css.input} type="range" min="1" max="3" step="1" value={initiativeLevel} onChange={event => { void changeInitiativeLevel(Number(event.target.value) as AampSettingsView['agentInitiativeLevel']) }} /><strong>{initiativeLevel}</strong></span></label>
       <label className={css.label}>{t('email')}<input className={css.input} value={email} onChange={event => { setEmail(event.target.value) }} /></label>
       <label className={css.label}>{t('mailProvider')}<select className={css.input} value={mailProvider} onChange={event => { setMailProvider(event.target.value as typeof mailProvider) }}><option value="auto">{t('mailProviderAuto')}</option><option value="gmail">{t('mailProviderGmail')}</option><option value="qq">{t('mailProviderQq')}</option><option value="wecom">{t('mailProviderWecom')}</option><option value="generic">{t('mailProviderGeneric')}</option></select></label>
       <label className={css.label}>{t('mailReceiveProtocol')}<select className={css.input} value={mailReceiveProtocol} onChange={event => { setMailReceiveProtocol(event.target.value as typeof mailReceiveProtocol) }}><option value="auto">{t('mailReceiveAuto')}</option><option value="jmap">{t('mailReceiveJmap')}</option><option value="imap">{t('mailReceiveImap')}</option></select></label>
@@ -685,7 +698,6 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
         <label className={css.label}>{t('imapHost')}<input className={css.input} value={imapHost} onChange={event => { setImapHost(event.target.value) }} /></label>
         <label className={css.label}>{t('imapPort')}<input className={css.input} inputMode="numeric" value={imapPort} onChange={event => { setImapPort(event.target.value) }} /></label>
         <label className={css.label}>{t('imapSecure')}<select className={css.input} value={imapSecure ? 'true' : 'false'} onChange={event => { setImapSecure(event.target.value === 'true') }}><option value="true">{t('enabled')}</option><option value="false">{t('disabled')}</option></select></label>
-        <label className={css.label}>{t('imapMailbox')}<input className={css.input} value={imapMailbox} onChange={event => { setImapMailbox(event.target.value) }} /></label>
       </div>
     </details>
     {error !== undefined && <div className={css.errorNotice}>{error}</div>}
