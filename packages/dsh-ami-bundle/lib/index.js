@@ -92078,6 +92078,10 @@ var DshAampAdapter = class extends Service {
 			imapPort: transport.imapPort,
 			imapSecure: transport.imapSecure
 		});
+		if (this.client?.isConnected() === true && this.smtpReady && this.receiveReady) {
+			this.connectionState = "connected";
+			this.lastError = void 0;
+		}
 	}
 	/** Return the current mailbox and local-agent status for the dsh panel. */
 	statusView() {

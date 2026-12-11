@@ -1558,6 +1558,14 @@ export default class DshAampAdapter extends Service {
       imapPort: transport.imapPort,
       imapSecure: transport.imapSecure,
     })
+    // Validation uses a temporary SMTP/IMAP client. Keep the active client
+    // state in sync when the running mailbox was already healthy; otherwise a
+    // stale error from an earlier reconnect can overwrite the successful
+    // validation result in the panel.
+    if (this.client?.isConnected() === true && this.smtpReady && this.receiveReady) {
+      this.connectionState = 'connected'
+      this.lastError = undefined
+    }
   }
 
   /** Return the current mailbox and local-agent status for the dsh panel. */
