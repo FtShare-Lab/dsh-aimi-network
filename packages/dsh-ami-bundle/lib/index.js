@@ -5,13 +5,13 @@ import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import crypto, { createHash, createPublicKey, randomBytes, randomUUID, verify as verify$1 } from "node:crypto";
 import { randomUUID as randomUUID$1 } from "crypto";
 import { mkdir, open, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import z from "@deepseek-ai/schemastery";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { defineDomain, domainTable } from "@deepseek-ai/dsh-storage-domain";
 import { lookup, resolveMx } from "node:dns/promises";
-import { homedir, tmpdir } from "node:os";
 import tls from "node:tls";
 import net from "node:net";
 import zlib from "node:zlib";
@@ -20974,6 +20974,7 @@ const channelSchema = object({
 }).strict();
 const preferenceSchema = object({
 	workspacePath: string().optional(),
+	amiWorkspacePath: string().optional(),
 	dailyReportEnabled: boolean().optional(),
 	dailyReportTime: string().optional(),
 	dailyReportTimeZone: string().optional(),
@@ -92679,6 +92680,12 @@ var DshAampAdapter = class extends Service {
 		const domain = await this.domainReady;
 		this.domain = domain;
 		this.registerInitiativePrompt();
+		await this.migrateLegacyWorkspacePreference().catch((error) => {
+			this.ctx.logger.warn(`aamp: legacy preference migration failed: ${String(error)}`);
+		});
+		await this.ensureAmiWorkspace().catch((error) => {
+			this.ctx.logger.warn(`aamp: Ami workspace setup failed: ${String(error)}`);
+		});
 		await this.ensureScheduledTasks().catch((error) => {
 			this.ctx.logger.warn(`aamp: scheduled task setup failed: ${String(error)}`);
 		});
@@ -92882,6 +92889,32 @@ var DshAampAdapter = class extends Service {
 	}
 	defaultWorkspacePathSync() {
 		return this.storedPreferences()?.workspacePath?.trim() || readConfig(this.config?.workspacePath)?.trim() || void 0;
+	}
+	defaultAmiWorkspacePath() {
+		const dshHome = process.env.DSH_HOME?.trim() || join(homedir(), ".dsh");
+		return join(dshHome, "ami-aamp", "workspace");
+	}
+	/**
+	* Create the stable workspace used by newly created AAMP sessions.
+	*
+	* The dsh workspace registry is directory based, so the directory is kept
+	* under the current DSH_HOME. Session records retain their own cwd and old
+	* sessions are left untouched; only the default for future AAMP sessions is
+	* initialized here.
+	*/
+	async ensureAmiWorkspace() {
+		if (this.domain === void 0) return;
+		const previous = this.storedPreferences();
+		const configuredAmiPath = previous?.amiWorkspacePath?.trim();
+		const requestedPath = configuredAmiPath || this.defaultAmiWorkspacePath();
+		await mkdir(requestedPath, { recursive: true });
+		const workspace = await this.ctx.workspaceRegistry.resolveByPath(requestedPath) ?? await this.ctx.workspaceRegistry.create(requestedPath, "艾米助手");
+		if (configuredAmiPath !== void 0) return;
+		await this.preferences().put(this.preferenceKey(), {
+			...previous,
+			amiWorkspacePath: workspace.path,
+			workspacePath: workspace.path
+		});
 	}
 	async defaultWorkspacePath() {
 		const workspacePath = this.defaultWorkspacePathSync();

@@ -18,8 +18,9 @@ import type { WorkspaceRegistry } from '@deepseek-ai/dsh-workspace'
 import type { AampClient, TaskAck, TaskDispatch, TaskHelp, TaskResult } from 'aamp-sdk'
 import { AampClient as AampClientImpl } from 'aamp-sdk'
 import { createHash, randomUUID } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
-import { dirname, extname, isAbsolute, resolve } from 'node:path'
+import { mkdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -2227,6 +2228,12 @@ export default class DshAampAdapter extends Service {
     const domain = await this.domainReady
     this.domain = domain
     this.registerInitiativePrompt()
+    await this.migrateLegacyWorkspacePreference().catch(error => {
+      this.ctx.logger.warn(`aamp: legacy preference migration failed: ${String(error)}`)
+    })
+    await this.ensureAmiWorkspace().catch(error => {
+      this.ctx.logger.warn(`aamp: Ami workspace setup failed: ${String(error)}`)
+    })
     await this.ensureScheduledTasks().catch(error => {
       this.ctx.logger.warn(`aamp: scheduled task setup failed: ${String(error)}`)
     })
@@ -2457,6 +2464,35 @@ export default class DshAampAdapter extends Service {
   private defaultWorkspacePathSync(): string | undefined {
     const stored = this.storedPreferences()?.workspacePath?.trim()
     return stored || readConfig((this.config as AdapterConfig | undefined)?.workspacePath)?.trim() || undefined
+  }
+
+  private defaultAmiWorkspacePath(): string {
+    const dshHome = process.env.DSH_HOME?.trim() || join(homedir(), '.dsh')
+    return join(dshHome, 'ami-aamp', 'workspace')
+  }
+
+  /**
+   * Create the stable workspace used by newly created AAMP sessions.
+   *
+   * The dsh workspace registry is directory based, so the directory is kept
+   * under the current DSH_HOME. Session records retain their own cwd and old
+   * sessions are left untouched; only the default for future AAMP sessions is
+   * initialized here.
+   */
+  private async ensureAmiWorkspace(): Promise<void> {
+    if (this.domain === undefined) return
+    const previous = this.storedPreferences()
+    const configuredAmiPath = previous?.amiWorkspacePath?.trim()
+    const requestedPath = configuredAmiPath || this.defaultAmiWorkspacePath()
+    await mkdir(requestedPath, { recursive: true })
+    const workspace = await this.ctx.workspaceRegistry.resolveByPath(requestedPath)
+      ?? await this.ctx.workspaceRegistry.create(requestedPath, '艾米助手')
+    if (configuredAmiPath !== undefined) return
+    await this.preferences().put(this.preferenceKey(), {
+      ...previous,
+      amiWorkspacePath: workspace.path,
+      workspacePath: workspace.path,
+    })
   }
 
   private async defaultWorkspacePath(): Promise<string> {

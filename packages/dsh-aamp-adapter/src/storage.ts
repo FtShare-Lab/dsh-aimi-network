@@ -71,6 +71,7 @@ export const channelSchema = z.object({
 
 export const preferenceSchema = z.object({
   workspacePath: z.string().optional(),
+  amiWorkspacePath: z.string().optional(),
   dailyReportEnabled: z.boolean().optional(),
   dailyReportTime: z.string().optional(),
   dailyReportTimeZone: z.string().optional(),
