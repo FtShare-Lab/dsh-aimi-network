@@ -103,6 +103,7 @@ await cp(resolve(root, 'README.md'), resolve(bundleDir, 'docs/aimi2-user-guide.m
 await cp(resolve(root, 'docs/aimi2-operations-guide.md'), resolve(bundleDir, 'docs/aimi2-operations-guide.md'))
 await cp(resolve(root, 'docs/aimi2-third-party-mail-guide.md'), resolve(bundleDir, 'docs/aimi2-third-party-mail-guide.md'))
 await cp(resolve(root, 'docs/aimi2-permissions-guide.md'), resolve(bundleDir, 'docs/aimi2-permissions-guide.md'))
+await cp(resolve(root, 'docs/aimi-network-group-protocol.md'), resolve(bundleDir, 'docs/aimi-network-group-protocol.md'))
 await cp(resolve(root, '..', 'LICENSE'), resolve(bundleDir, 'docs/LICENSE'))
 await cp(resolve(root, 'NOTICE.md'), resolve(bundleDir, 'docs/NOTICE.md'))
 await cp(resolve(root, 'packages/dsh-ami-preset/skills/ami-collaboration'), resolve(bundleDir, 'skills/ami-collaboration'), { recursive: true })

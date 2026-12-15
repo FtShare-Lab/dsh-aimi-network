@@ -131,8 +131,56 @@ export const sharedMemoryQueueSchema = z.object({
 export const allowedSenderSchema = z.object({
   ownerEmail: nonEmpty,
   senderEmail: nonEmpty,
+  permission: z.enum(['receive', 'execute']).default('execute'),
   createdAt: nonEmpty,
   updatedAt: nonEmpty,
+}).strict()
+
+export const groupMemberSchema = z.object({
+  email: nonEmpty,
+  role: z.enum(['owner', 'member']),
+  status: z.enum(['invited', 'active', 'left', 'removed']),
+}).strict()
+
+export const groupSchema = z.object({
+  ownerEmail: nonEmpty,
+  groupId: nonEmpty,
+  name: nonEmpty,
+  groupOwnerEmail: nonEmpty,
+  localRole: z.enum(['owner', 'member']),
+  version: z.number().int().min(1),
+  // Earlier builds persisted this marker on owner records.
+  lastBroadcastVersion: z.number().int().min(1).optional(),
+  members: z.array(groupMemberSchema),
+  ownerPublicKey: nonEmpty.optional(),
+  signingPrivateKey: nonEmpty.optional(),
+  signingPublicKey: nonEmpty.optional(),
+  state: z.enum(['pending', 'active', 'left', 'removed', 'dissolved']),
+  createdAt: nonEmpty,
+  updatedAt: nonEmpty,
+}).strict()
+
+export const groupInviteSchema = z.object({
+  ownerEmail: nonEmpty,
+  invitationId: nonEmpty,
+  groupId: nonEmpty,
+  name: nonEmpty,
+  groupOwnerEmail: nonEmpty,
+  targetEmail: nonEmpty,
+  groupVersion: z.number().int().min(1),
+  members: z.array(groupMemberSchema),
+  ownerPublicKey: nonEmpty,
+  status: z.enum(['pending', 'accepted', 'declined', 'active', 'removed']),
+  issuedAt: nonEmpty,
+  updatedAt: nonEmpty,
+}).strict()
+
+export const groupEventSchema = z.object({
+  ownerEmail: nonEmpty,
+  messageId: nonEmpty,
+  groupId: nonEmpty.optional(),
+  operation: nonEmpty,
+  receivedAt: nonEmpty,
 }).strict()
 
 export const aampDomain = defineDomain({
@@ -146,6 +194,9 @@ export const aampDomain = defineDomain({
     scheduled_tasks: domainTable<string, z.infer<typeof scheduledTaskSchema>>(scheduledTaskSchema),
     shared_memory_queue: domainTable<string, z.infer<typeof sharedMemoryQueueSchema>>(sharedMemoryQueueSchema),
     allowed_senders: domainTable<string, z.infer<typeof allowedSenderSchema>>(allowedSenderSchema),
+    groups: domainTable<string, z.infer<typeof groupSchema>>(groupSchema),
+    group_invites: domainTable<string, z.infer<typeof groupInviteSchema>>(groupInviteSchema),
+    group_events: domainTable<string, z.infer<typeof groupEventSchema>>(groupEventSchema),
   },
 })
 
@@ -157,3 +208,8 @@ export type AampPreferences = z.infer<typeof preferenceSchema>
 export type ScheduledTaskRecord = z.infer<typeof scheduledTaskSchema>
 export type SharedMemoryQueueRecord = z.infer<typeof sharedMemoryQueueSchema>
 export type AllowedSenderRecord = z.infer<typeof allowedSenderSchema>
+export type ContactPermission = z.infer<typeof allowedSenderSchema>['permission']
+export type GroupMemberRecord = z.infer<typeof groupMemberSchema>
+export type GroupRecord = z.infer<typeof groupSchema>
+export type GroupInviteRecord = z.infer<typeof groupInviteSchema>
+export type GroupEventRecord = z.infer<typeof groupEventSchema>

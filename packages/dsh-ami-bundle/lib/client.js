@@ -2,7 +2,7 @@
 if (typeof document !== 'undefined' && document.querySelector('style[data-ami-aamp-css]') === null) {
   const style = document.createElement('style')
   style.setAttribute('data-ami-aamp-css', '')
-  style.textContent = ".w_QmIa_root {\n  min-width: 0;\n  height: 100%;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  flex-direction: column;\n  font-size: 13px;\n  display: flex;\n  container-type: inline-size;\n}\n\n.w_QmIa_topbar {\n  border-bottom: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  justify-content: space-between;\n  align-items: center;\n  gap: 16px;\n  min-height: 68px;\n  padding: 12px 18px;\n  display: flex;\n}\n\n.w_QmIa_brand {\n  align-items: center;\n  gap: 11px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_brandMark {\n  width: 36px;\n  height: 36px;\n  color: var(--dsw-alias-label-primary-foreground);\n  background: var(--dsw-alias-button-primary-fill);\n  box-shadow: 0 4px 12px color-mix(in srgb, var(--dsw-alias-button-primary-fill) 28%, transparent);\n  border-radius: 10px;\n  flex: none;\n  place-items: center;\n  display: grid;\n}\n\n.w_QmIa_brandCopy {\n  min-width: 0;\n}\n\n.w_QmIa_brandTitleRow {\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_brandName {\n  letter-spacing: .01em;\n  font-size: 15px;\n  font-weight: 700;\n}\n\n.w_QmIa_workspaceHeaderSelect, .w_QmIa_workspaceSelect {\n  border: 1px solid var(--dsw-alias-divider-default);\n  min-width: 0;\n  max-width: 360px;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  font: inherit;\n  border-radius: 7px;\n  padding: 6px 9px;\n  font-size: 12px;\n}\n\n.w_QmIa_workspaceHeaderSelect {\n  max-width: 260px;\n}\n\n.w_QmIa_brandAddress, .w_QmIa_brandModel {\n  max-width: 360px;\n  color: var(--dsw-alias-label-secondary);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  margin-top: 3px;\n  font-size: 12px;\n  overflow: hidden;\n}\n\n.w_QmIa_brandGroup {\n  max-width: 360px;\n  color: var(--dsw-alias-label-tertiary);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  margin-top: 2px;\n  font-size: 11px;\n  overflow: hidden;\n}\n\n.w_QmIa_topbarActions {\n  flex: none;\n  align-items: center;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_settingsButton {\n  border: 1px solid var(--dsw-alias-divider-default, #d1d5db);\n  width: 36px;\n  height: 36px;\n  color: var(--dsw-alias-label-secondary, #4b5563);\n  cursor: pointer;\n  background: none;\n  border-radius: 12px;\n  place-items: center;\n  padding: 0;\n  font-size: 18px;\n  display: grid;\n}\n\n.w_QmIa_settingsButton:hover {\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-3);\n}\n\n.w_QmIa_taskActions {\n  align-items: center;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_settingsPanel {\n  flex: 1;\n  align-content: start;\n  gap: 18px;\n  min-height: 0;\n  padding: 22px;\n  display: grid;\n  overflow: auto;\n}\n\n.w_QmIa_settingsHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_settingsGrid {\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 15px 18px;\n  display: grid;\n}\n\n.w_QmIa_rangeRow {\n  align-items: center;\n  gap: 10px;\n  display: flex;\n}\n\n.w_QmIa_rangeRow .w_QmIa_input {\n  flex: 1;\n}\n\n.w_QmIa_settingsAdvanced {\n  border-top: 1px solid var(--dsw-alias-divider-default);\n  padding: 14px 0 0;\n}\n\n.w_QmIa_settingsAdvanced summary {\n  cursor: pointer;\n  color: var(--dsw-alias-label-secondary);\n  font-size: 13px;\n  font-weight: 650;\n}\n\n.w_QmIa_settingsActions {\n  justify-content: flex-start;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_connection {\n  color: var(--dsw-alias-label-secondary);\n  white-space: nowrap;\n  align-items: center;\n  gap: 7px;\n  font-size: 12px;\n  display: inline-flex;\n}\n\n.w_QmIa_connectionDot, .w_QmIa_replyStateDot {\n  background: var(--dsw-alias-label-tertiary);\n  border-radius: 50%;\n  width: 8px;\n  height: 8px;\n}\n\n.w_QmIa_connection_connected .w_QmIa_connectionDot {\n  background: var(--dsw-alias-state-success-primary);\n}\n\n.w_QmIa_connection_connecting .w_QmIa_connectionDot {\n  background: var(--dsw-alias-state-warn-primary);\n}\n\n.w_QmIa_connection_error .w_QmIa_connectionDot, .w_QmIa_connection_disconnected .w_QmIa_connectionDot {\n  background: var(--dsw-alias-state-error-primary);\n}\n\n.w_QmIa_mailbox {\n  flex-direction: column;\n  flex: 1;\n  min-height: 0;\n  display: flex;\n}\n\n.w_QmIa_workbenchTabs {\n  border-bottom: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  gap: 4px;\n  padding: 10px 18px 0;\n  display: flex;\n}\n\n.w_QmIa_workbenchTab {\n  color: var(--dsw-alias-label-secondary);\n  cursor: pointer;\n  font: inherit;\n  background: none;\n  border: 0;\n  border-bottom: 2px solid #0000;\n  padding: 8px 12px;\n  font-size: 13px;\n}\n\n.w_QmIa_workbenchTab:hover, .w_QmIa_workbenchTabActive {\n  color: var(--dsw-alias-label-primary);\n  border-bottom-color: var(--dsw-alias-button-primary-fill);\n}\n\n.w_QmIa_workbench {\n  flex: 1;\n  min-height: 0;\n  padding: 24px 22px 30px;\n  overflow: auto;\n}\n\n.w_QmIa_workbenchHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 16px;\n  display: flex;\n}\n\n.w_QmIa_workbenchUpdated {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n}\n\n.w_QmIa_metricGrid {\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 12px;\n  margin-top: 20px;\n  display: grid;\n}\n\n.w_QmIa_metricCard {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 11px;\n  gap: 5px;\n  padding: 16px;\n  display: grid;\n}\n\n.w_QmIa_metricLabel {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n}\n\n.w_QmIa_metricCard strong {\n  font-size: 27px;\n  line-height: 1.1;\n}\n\n.w_QmIa_metricHint {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n}\n\n.w_QmIa_workbenchGrid {\n  grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr);\n  gap: 14px;\n  margin-top: 18px;\n  display: grid;\n}\n\n.w_QmIa_workbenchPanel {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 11px;\n  min-width: 0;\n  padding: 16px;\n}\n\n.w_QmIa_panelTitle {\n  margin-bottom: 12px;\n  font-size: 14px;\n  font-weight: 700;\n}\n\n.w_QmIa_uiButton {\n  border: 1px solid var(--dsw-alias-divider-default, #d1d5db);\n  background: var(--dsw-alias-bg-layer-1, #fff);\n  min-height: 34px;\n  color: var(--dsw-alias-label-primary, #1f2937);\n  cursor: pointer;\n  border-radius: 8px;\n  justify-content: center;\n  align-items: center;\n  gap: 6px;\n  padding: 7px 12px;\n  display: inline-flex;\n}\n\n.w_QmIa_uiButton:hover {\n  background: var(--dsw-alias-bg-layer-2, #f3f4f6);\n}\n\n.w_QmIa_uiButton:disabled {\n  opacity: .55;\n  cursor: default;\n}\n\n.w_QmIa_uiButtonPrimary {\n  background: var(--dsw-alias-button-primary-fill, #2563eb);\n  color: var(--dsw-alias-label-primary-foreground, #fff);\n  border-color: #0000;\n}\n\n.w_QmIa_uiButtonSmall {\n  min-height: 30px;\n  padding: 5px 10px;\n  font-size: 12px;\n}\n\n.w_QmIa_uiTag {\n  white-space: nowrap;\n  border-radius: 999px;\n  align-items: center;\n  min-height: 22px;\n  padding: 2px 8px;\n  font-size: 12px;\n  display: inline-flex;\n}\n\n.w_QmIa_uiTag_neutral {\n  background: var(--dsw-alias-bg-layer-2);\n  color: var(--dsw-alias-text-secondary);\n}\n\n.w_QmIa_uiTag_info {\n  color: #2563eb;\n  background: #3b82f626;\n}\n\n.w_QmIa_uiTag_success {\n  color: #15803d;\n  background: #16a34a26;\n}\n\n.w_QmIa_uiTag_warning {\n  color: #b45309;\n  background: #d9770626;\n}\n\n.w_QmIa_uiTag_danger {\n  color: #b91c1c;\n  background: #dc262626;\n}\n\n.w_QmIa_settingsForm {\n  gap: 12px;\n  display: grid;\n}\n\n.w_QmIa_allowlistPanel {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 10px;\n  gap: 9px;\n  padding: 14px;\n  display: grid;\n}\n\n.w_QmIa_allowlistAdd {\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_allowlistAdd .w_QmIa_input {\n  flex: 1;\n  min-width: 0;\n}\n\n.w_QmIa_allowlistItems {\n  gap: 6px;\n  display: grid;\n}\n\n.w_QmIa_allowlistItem {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-1);\n  border-radius: 7px;\n  justify-content: space-between;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  padding: 7px 9px;\n  font-size: 13px;\n  display: flex;\n}\n\n.w_QmIa_allowlistItem > span {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n  overflow: hidden;\n}\n\n.w_QmIa_settingsField {\n  gap: 6px;\n  display: grid;\n}\n\n.w_QmIa_settingsField > span {\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.w_QmIa_settingsField input {\n  box-sizing: border-box;\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-1);\n  width: 100%;\n  color: inherit;\n  border-radius: 7px;\n  padding: 8px 10px;\n}\n\n.w_QmIa_projectList, .w_QmIa_activityList {\n  gap: 5px;\n  display: grid;\n}\n\n.w_QmIa_projectLine, .w_QmIa_activityItem {\n  min-width: 0;\n  color: inherit;\n  cursor: pointer;\n  text-align: left;\n  background: none;\n  border: 0;\n  border-radius: 8px;\n  align-items: center;\n  gap: 10px;\n  padding: 11px 9px;\n  display: flex;\n}\n\n.w_QmIa_projectLine:hover, .w_QmIa_activityItem:hover {\n  background: var(--dsw-alias-bg-layer-3);\n}\n\n.w_QmIa_projectStatus {\n  background: var(--dsw-alias-label-tertiary);\n  border-radius: 50%;\n  flex: none;\n  width: 8px;\n  height: 8px;\n}\n\n.w_QmIa_projectStatus_pending, .w_QmIa_projectStatus_delivered, .w_QmIa_projectStatus_help_needed {\n  background: var(--dsw-alias-state-warn-primary);\n}\n\n.w_QmIa_projectStatus_completed {\n  background: var(--dsw-alias-state-success-primary);\n}\n\n.w_QmIa_projectStatus_failed, .w_QmIa_projectStatus_rejected {\n  background: var(--dsw-alias-state-error-primary);\n}\n\n.w_QmIa_projectCopy {\n  flex: 1;\n  gap: 3px;\n  min-width: 0;\n  display: grid;\n}\n\n.w_QmIa_projectCopy strong, .w_QmIa_projectCopy span {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  overflow: hidden;\n}\n\n.w_QmIa_projectCopy strong {\n  font-size: 13px;\n}\n\n.w_QmIa_projectCopy span, .w_QmIa_activityPeer {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 11px;\n}\n\n.w_QmIa_activityItem {\n  grid-template-columns: 94px minmax(0, 1fr);\n  gap: 3px 10px;\n  display: grid;\n}\n\n.w_QmIa_activityDate {\n  color: var(--dsw-alias-label-tertiary);\n  grid-row: span 2;\n  font-size: 11px;\n}\n\n.w_QmIa_activityTitle {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 13px;\n  overflow: hidden;\n}\n\n@container (width <= 680px) {\n  .w_QmIa_metricGrid, .w_QmIa_workbenchGrid {\n    grid-template-columns: 1fr;\n  }\n}\n\n.w_QmIa_navigation {\n  border-bottom: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  flex-wrap: nowrap;\n  align-items: center;\n  gap: 22px;\n  min-width: 0;\n  padding: 11px 18px;\n  display: flex;\n  overflow: visible;\n}\n\n.w_QmIa_navigationGroup {\n  flex: none;\n  align-items: center;\n  gap: 6px;\n  display: flex;\n}\n\n.w_QmIa_navigationGroup + .w_QmIa_navigationGroup {\n  border-left: 1px solid var(--dsw-alias-divider-default);\n  margin-top: 0;\n  padding-left: 22px;\n}\n\n.w_QmIa_navigationTitle {\n  color: var(--dsw-alias-label-primary);\n  letter-spacing: 0;\n  white-space: nowrap;\n  margin: 0 7px 0 0;\n  font-size: 15px;\n  font-weight: 800;\n}\n\n.w_QmIa_folderItem, .w_QmIa_statusItem {\n  width: auto;\n  color: var(--dsw-alias-label-secondary);\n  cursor: pointer;\n  font: inherit;\n  text-align: left;\n  white-space: nowrap;\n  background: none;\n  border: 1px solid #0000;\n  border-radius: 8px;\n  justify-content: space-between;\n  align-items: center;\n  gap: 8px;\n  margin: 0;\n  padding: 8px 10px;\n  font-size: 13px;\n  display: flex;\n}\n\n.w_QmIa_folderItem:hover, .w_QmIa_folderItemActive, .w_QmIa_statusItem:hover, .w_QmIa_statusItemActive {\n  color: var(--dsw-alias-label-primary);\n  border-color: var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-3);\n}\n\n.w_QmIa_folderItemActive {\n  box-shadow: inset 0 -2px 0 var(--dsw-alias-button-primary-fill);\n  font-weight: 700;\n}\n\n.w_QmIa_statusItem {\n  justify-content: flex-start;\n}\n\n.w_QmIa_statusItem > span {\n  align-items: center;\n  gap: 8px;\n  display: inline-flex;\n}\n\n.w_QmIa_navCount {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 12px;\n}\n\n.w_QmIa_mailboxMain {\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n}\n\n.w_QmIa_mailboxToolbar {\n  border-bottom: 1px solid var(--dsw-alias-divider-default);\n  justify-content: space-between;\n  align-items: center;\n  gap: 12px;\n  padding: 17px 20px 14px;\n  display: flex;\n}\n\n.w_QmIa_toolbarActions {\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_searchInput {\n  box-sizing: border-box;\n  border: 1px solid var(--dsw-alias-label-tertiary);\n  width: min(260px, 32vw);\n  min-width: 110px;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  font: inherit;\n  border-radius: 8px;\n  padding: 8px 10px;\n  font-size: 13px;\n}\n\n.w_QmIa_searchInput:focus {\n  outline: 2px solid var(--dsw-alias-button-primary-fill);\n  outline-offset: 1px;\n}\n\n.w_QmIa_pageTitle {\n  font-size: 19px;\n  font-weight: 700;\n  line-height: 1.35;\n}\n\n.w_QmIa_subtle {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n  line-height: 1.5;\n}\n\n.w_QmIa_content {\n  flex: 1;\n  grid-template-columns: minmax(245px, 38%) minmax(0, 1fr);\n  min-height: 0;\n  display: grid;\n}\n\n.w_QmIa_list {\n  border-right: 1px solid var(--dsw-alias-divider-default);\n  min-width: 0;\n  overflow: auto;\n}\n\n.w_QmIa_content > [data-ami-region=\"task-detail\"] {\n  min-width: 0;\n  min-height: 0;\n  overflow: auto;\n}\n\n.w_QmIa_task {\n  border: 0;\n  border-bottom: 1px solid var(--dsw-alias-divider-default);\n  width: 100%;\n  color: inherit;\n  cursor: pointer;\n  text-align: left;\n  background: none;\n  padding: 15px 16px;\n  display: block;\n}\n\n.w_QmIa_task:hover, .w_QmIa_taskSelected {\n  background: var(--dsw-alias-bg-layer-2);\n}\n\n.w_QmIa_taskSelected {\n  box-shadow: inset 3px 0 0 var(--dsw-alias-button-primary-fill);\n}\n\n.w_QmIa_taskHeader, .w_QmIa_taskIdentity, .w_QmIa_taskSubject {\n  align-items: center;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_taskHeader, .w_QmIa_taskSubject {\n  justify-content: space-between;\n  gap: 9px;\n}\n\n.w_QmIa_taskIdentity {\n  gap: 9px;\n}\n\n.w_QmIa_avatar, .w_QmIa_avatarLarge {\n  color: var(--dsw-alias-label-primary-foreground);\n  background: var(--dsw-alias-button-primary-fill);\n  border-radius: 50%;\n  flex: none;\n  place-items: center;\n  font-weight: 700;\n  display: grid;\n}\n\n.w_QmIa_avatar {\n  width: 30px;\n  height: 30px;\n  font-size: 13px;\n}\n\n.w_QmIa_avatarLarge {\n  width: 42px;\n  height: 42px;\n  font-size: 17px;\n}\n\n.w_QmIa_taskPeer {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n  font-size: 13px;\n  font-weight: 700;\n  overflow: hidden;\n}\n\n.w_QmIa_taskDate {\n  color: var(--dsw-alias-label-tertiary);\n  flex: none;\n  font-size: 11px;\n}\n\n.w_QmIa_taskSubject {\n  margin-top: 12px;\n  font-size: 14px;\n  font-weight: 650;\n}\n\n.w_QmIa_taskSubject > span:first-child {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n  overflow: hidden;\n}\n\n.w_QmIa_taskPreview {\n  color: var(--dsw-alias-label-secondary);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  margin-top: 8px;\n  font-size: 12px;\n  line-height: 1.5;\n  display: block;\n  overflow: hidden;\n}\n\n.w_QmIa_detail {\n  min-width: 0;\n  padding: 22px 22px 28px;\n  overflow: auto;\n}\n\n.w_QmIa_detailHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_detailIdentity {\n  align-items: center;\n  gap: 12px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_detailTitle {\n  text-overflow: ellipsis;\n  font-size: 20px;\n  font-weight: 750;\n  line-height: 1.35;\n  overflow: hidden;\n}\n\n.w_QmIa_detailMeta {\n  color: var(--dsw-alias-label-secondary);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  margin-top: 5px;\n  font-size: 13px;\n  overflow: hidden;\n}\n\n.w_QmIa_detailSummary {\n  color: var(--dsw-alias-label-secondary);\n  justify-content: space-between;\n  gap: 12px;\n  margin: 18px 0 10px;\n  font-size: 12px;\n  display: flex;\n}\n\n.w_QmIa_replyState {\n  border: 1px solid var(--dsw-alias-divider-default);\n  color: var(--dsw-alias-label-secondary);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 9px;\n  align-items: center;\n  gap: 8px;\n  padding: 10px 12px;\n  font-size: 12px;\n  display: flex;\n}\n\n.w_QmIa_replyStateDot {\n  background: var(--dsw-alias-state-success-primary);\n}\n\n.w_QmIa_timeline {\n  gap: 12px;\n  margin-top: 18px;\n  display: grid;\n}\n\n.w_QmIa_message {\n  border: 1px solid var(--dsw-alias-divider-default);\n  border-left: 4px solid var(--dsw-alias-label-tertiary);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 10px;\n  padding: 0;\n}\n\n.w_QmIa_messageReply {\n  border-left-color: var(--dsw-alias-state-success-primary);\n}\n\n.w_QmIa_messageSummary {\n  cursor: pointer;\n  padding: 15px 16px;\n  list-style: none;\n  display: block;\n}\n\n.w_QmIa_messageSummary::-webkit-details-marker {\n  display: none;\n}\n\n.w_QmIa_messageSummary:after {\n  float: right;\n  color: var(--dsw-alias-label-tertiary);\n  content: \"⌄\";\n  margin-left: 8px;\n}\n\n.w_QmIa_message[open] .w_QmIa_messageSummary:after {\n  content: \"⌃\";\n}\n\n.w_QmIa_messageHeader {\n  min-width: 0;\n  color: var(--dsw-alias-label-secondary);\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  font-size: 12px;\n  display: flex;\n}\n\n.w_QmIa_messageKind {\n  align-items: center;\n  gap: 7px;\n  font-weight: 650;\n  display: inline-flex;\n}\n\n.w_QmIa_messageDot {\n  background: var(--dsw-alias-label-tertiary);\n  border-radius: 50%;\n  width: 7px;\n  height: 7px;\n}\n\n.w_QmIa_messageReply .w_QmIa_messageDot {\n  background: var(--dsw-alias-state-success-primary);\n}\n\n.w_QmIa_messageIntent {\n  color: var(--dsw-alias-label-tertiary);\n  font-weight: 400;\n}\n\n.w_QmIa_messageDate {\n  max-width: 42%;\n  color: var(--dsw-alias-label-tertiary);\n  text-align: right;\n  white-space: nowrap;\n  flex: none;\n  font-size: 11px;\n  line-height: 1.4;\n}\n\n.w_QmIa_messageParticipants {\n  min-width: 0;\n  color: var(--dsw-alias-label-secondary);\n  align-items: center;\n  gap: 6px;\n  margin-top: 7px;\n  font-size: 12px;\n  line-height: 1.4;\n  display: flex;\n}\n\n.w_QmIa_messageParticipants > span:not(.w_QmIa_messageArrow) {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n  overflow: hidden;\n}\n\n.w_QmIa_messageArrow {\n  color: var(--dsw-alias-label-tertiary);\n  flex: none;\n}\n\n.w_QmIa_messagePreview {\n  max-width: 100%;\n  color: var(--dsw-alias-label-secondary);\n  -webkit-line-clamp: 2;\n  overflow-wrap: anywhere;\n  -webkit-box-orient: vertical;\n  margin-top: 9px;\n  font-size: 13px;\n  line-height: 1.5;\n  display: -webkit-box;\n  overflow: hidden;\n}\n\n.w_QmIa_messageBody {\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  padding: 0 16px 15px;\n  font-size: 14px;\n  line-height: 1.7;\n}\n\n.w_QmIa_attachments {\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 7px;\n  padding: 0 16px 15px;\n  display: flex;\n}\n\n.w_QmIa_attachmentsTitle {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n  font-weight: 650;\n}\n\n.w_QmIa_attachment, .w_QmIa_attachmentName {\n  border: 1px solid var(--dsw-alias-divider-default);\n  max-width: 100%;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  font: inherit;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  border-radius: 6px;\n  padding: 5px 8px;\n  font-size: 12px;\n  overflow: hidden;\n}\n\n.w_QmIa_attachment {\n  cursor: pointer;\n}\n\n.w_QmIa_attachment:hover {\n  background: var(--dsw-alias-bg-layer-3);\n}\n\n.w_QmIa_messageSource {\n  color: var(--dsw-alias-label-tertiary);\n  margin-top: 11px;\n  font-size: 12px;\n}\n\n.w_QmIa_composer {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 11px;\n  gap: 10px;\n  margin-top: 18px;\n  padding: 16px;\n  display: grid;\n}\n\n.w_QmIa_composerTitle {\n  font-size: 14px;\n  font-weight: 700;\n}\n\n.w_QmIa_composerActions, .w_QmIa_detailActions {\n  justify-content: flex-end;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_replyTextarea, .w_QmIa_input, .w_QmIa_textarea {\n  box-sizing: border-box;\n  border: 1px solid var(--dsw-alias-label-tertiary);\n  width: 100%;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  font: inherit;\n  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-divider-default) 45%, transparent);\n  border-radius: 8px;\n  padding: 11px 12px;\n  font-size: 14px;\n  line-height: 1.55;\n}\n\n.w_QmIa_attachmentInput {\n  box-sizing: border-box;\n  resize: vertical;\n  border: 1px solid var(--dsw-alias-label-tertiary);\n  width: 100%;\n  min-height: 56px;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  font: inherit;\n  border-radius: 8px;\n  padding: 9px 11px;\n  font-size: 13px;\n  line-height: 1.5;\n}\n\n.w_QmIa_directoryCandidates {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-1);\n  border-radius: 8px;\n  gap: 4px;\n  margin-top: 6px;\n  padding: 4px;\n  display: grid;\n}\n\n.w_QmIa_directoryCandidate {\n  color: inherit;\n  cursor: pointer;\n  text-align: left;\n  background: none;\n  border: 0;\n  border-radius: 6px;\n  gap: 2px;\n  padding: 8px 10px;\n  display: grid;\n}\n\n.w_QmIa_directoryCandidate:hover {\n  background: var(--dsw-alias-bg-layer-2);\n}\n\n.w_QmIa_directoryCandidate span {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n  font-weight: 400;\n}\n\n.w_QmIa_replyTextarea {\n  resize: vertical;\n  min-height: 120px;\n}\n\n.w_QmIa_input:focus, .w_QmIa_textarea:focus, .w_QmIa_replyTextarea:focus, .w_QmIa_attachmentInput:focus {\n  outline: 2px solid var(--dsw-alias-button-primary-fill);\n  outline-offset: 1px;\n}\n\n.w_QmIa_detailHint {\n  border: 1px solid var(--dsw-alias-divider-default);\n  color: var(--dsw-alias-label-secondary);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 9px;\n  margin-top: 18px;\n  padding: 13px 14px;\n  font-size: 13px;\n  line-height: 1.6;\n}\n\n.w_QmIa_metaDisclosure {\n  border-top: 1px solid var(--dsw-alias-divider-default);\n  color: var(--dsw-alias-label-secondary);\n  margin-top: 20px;\n  padding-top: 14px;\n}\n\n.w_QmIa_metaDisclosure summary {\n  cursor: pointer;\n  font-size: 13px;\n  font-weight: 650;\n}\n\n.w_QmIa_observationGrid {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 9px;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px 18px;\n  margin-top: 13px;\n  padding: 14px;\n  display: grid;\n}\n\n.w_QmIa_observationGrid > div {\n  min-width: 0;\n  color: var(--dsw-alias-label-primary);\n  gap: 5px;\n  font-size: 12px;\n  display: grid;\n}\n\n.w_QmIa_observationLabel {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n}\n\n.w_QmIa_observationGrid code {\n  font: inherit;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  overflow: hidden;\n}\n\n.w_QmIa_sessionCell {\n  justify-content: space-between;\n  align-items: center;\n  gap: 8px;\n  display: flex !important;\n}\n\n.w_QmIa_sessionCell > span:last-child {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  overflow: hidden;\n}\n\n.w_QmIa_empty, .w_QmIa_emptyDetail {\n  color: var(--dsw-alias-label-secondary);\n  text-align: center;\n  padding: 36px 20px;\n  font-size: 13px;\n  line-height: 1.6;\n}\n\n.w_QmIa_emptyDetail {\n  place-items: center;\n  min-height: 100%;\n  display: grid;\n}\n\n.w_QmIa_composePage {\n  flex: 1;\n  align-content: start;\n  gap: 18px;\n  min-height: 0;\n  padding: 24px 22px;\n  display: grid;\n  overflow: auto;\n}\n\n.w_QmIa_composeHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_composeCard {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 11px;\n  gap: 15px;\n  max-width: 680px;\n  padding: 20px;\n  display: grid;\n}\n\n.w_QmIa_label {\n  color: var(--dsw-alias-label-secondary);\n  gap: 7px;\n  font-size: 13px;\n  font-weight: 650;\n  display: grid;\n}\n\n.w_QmIa_textarea {\n  resize: vertical;\n  min-height: 150px;\n}\n\n.w_QmIa_formActions {\n  justify-content: flex-end;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_workspaceControl {\n  color: var(--dsw-alias-label-secondary);\n  gap: 7px;\n  font-size: 13px;\n  font-weight: 650;\n  display: grid;\n}\n\n.w_QmIa_notice, .w_QmIa_noticeWarn, .w_QmIa_errorNotice {\n  color: var(--dsw-alias-label-secondary);\n  padding: 11px 16px;\n  font-size: 13px;\n  line-height: 1.55;\n}\n\n.w_QmIa_noticeWarn {\n  color: var(--dsw-alias-label-primary);\n  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent);\n}\n\n.w_QmIa_errorNotice {\n  color: var(--dsw-alias-state-error-primary);\n  padding: 0;\n}\n\n.w_QmIa_schedulePanel {\n  flex: 1;\n  align-content: start;\n  gap: 18px;\n  min-height: 0;\n  padding: 22px;\n  display: grid;\n  overflow: auto;\n}\n\n.w_QmIa_scheduleHeaderActions {\n  flex: none;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_scheduleList {\n  gap: 10px;\n  display: grid;\n}\n\n.w_QmIa_scheduleCard {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 10px;\n  gap: 10px;\n  padding: 15px 16px;\n  display: grid;\n}\n\n.w_QmIa_scheduleCardHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_scheduleCardTitle {\n  min-width: 0;\n  color: var(--dsw-alias-label-primary);\n  overflow-wrap: anywhere;\n  font-size: 14px;\n  font-weight: 700;\n}\n\n.w_QmIa_scheduleCardMeta {\n  min-width: 0;\n  color: var(--dsw-alias-label-secondary);\n  overflow-wrap: anywhere;\n  font-size: 12px;\n  line-height: 1.5;\n  overflow: hidden;\n}\n\n.w_QmIa_scheduleCardActions {\n  flex-wrap: wrap;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_scheduleEditor {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 10px;\n  gap: 15px;\n  padding: 18px;\n  display: grid;\n}\n\n.w_QmIa_scheduleEditorTitle {\n  color: var(--dsw-alias-label-primary);\n  font-size: 15px;\n  font-weight: 700;\n}\n\n.w_QmIa_scheduleEnabled {\n  color: var(--dsw-alias-label-secondary);\n  align-items: center;\n  gap: 8px;\n  font-size: 13px;\n  font-weight: 650;\n  display: flex;\n}\n\n.w_QmIa_approvalOverlay {\n  z-index: 20;\n  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 72%, transparent);\n  place-items: center;\n  padding: 20px;\n  display: grid;\n  position: fixed;\n  inset: 0;\n}\n\n.w_QmIa_approvalDialog {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-1);\n  border-radius: 13px;\n  gap: 16px;\n  width: min(680px, 100%);\n  max-height: min(760px, 92vh);\n  padding: 22px;\n  display: grid;\n  overflow: auto;\n  box-shadow: 0 18px 60px #00000038;\n}\n\n.w_QmIa_approvalHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_approvalDetails {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 10px;\n  gap: 11px;\n  padding: 15px;\n  display: grid;\n}\n\n.w_QmIa_approvalDetails > div {\n  gap: 4px;\n  min-width: 0;\n  display: grid;\n}\n\n.w_QmIa_approvalDetails > div > span {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n}\n\n.w_QmIa_approvalDetails strong {\n  overflow-wrap: anywhere;\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.w_QmIa_approvalBody pre {\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  max-height: 250px;\n  color: var(--dsw-alias-label-primary);\n  font: inherit;\n  margin: 4px 0 0;\n  font-size: 13px;\n  line-height: 1.6;\n  overflow: auto;\n}\n\n.w_QmIa_approvalActions {\n  justify-content: flex-end;\n  gap: 8px;\n  display: flex;\n}\n\n@media (width <= 720px) {\n  .w_QmIa_navigation {\n    gap: 12px;\n    padding-inline: 12px;\n  }\n\n  .w_QmIa_navigationGroup + .w_QmIa_navigationGroup {\n    padding-left: 12px;\n  }\n\n  .w_QmIa_content {\n    grid-template-columns: 1fr;\n  }\n\n  .w_QmIa_list {\n    border-right: 0;\n    border-bottom: 1px solid var(--dsw-alias-divider-default);\n    max-height: 42%;\n  }\n}\n\n@media (width <= 480px) {\n  .w_QmIa_topbar {\n    align-items: flex-start;\n    padding: 10px 12px;\n  }\n\n  .w_QmIa_connection {\n    display: none;\n  }\n\n  .w_QmIa_topbarActions {\n    gap: 5px;\n  }\n\n  .w_QmIa_mailboxToolbar, .w_QmIa_detail, .w_QmIa_composePage {\n    padding-inline: 14px;\n  }\n\n  .w_QmIa_observationGrid {\n    grid-template-columns: 1fr;\n  }\n\n  .w_QmIa_messageHeader {\n    flex-direction: column;\n    align-items: flex-start;\n    gap: 5px;\n  }\n\n  .w_QmIa_toolbarActions {\n    flex: 1;\n  }\n\n  .w_QmIa_searchInput {\n    width: 100%;\n  }\n}\n\n@container (width <= 760px) {\n  .w_QmIa_navigation {\n    gap: 12px;\n    padding-inline: 12px;\n  }\n\n  .w_QmIa_navigationGroup + .w_QmIa_navigationGroup {\n    padding-left: 12px;\n  }\n}\n\n@container (width <= 540px) {\n  .w_QmIa_content {\n    grid-template-columns: 1fr;\n  }\n\n  .w_QmIa_list {\n    border-right: 0;\n    border-bottom: 1px solid var(--dsw-alias-divider-default);\n    max-height: 42%;\n  }\n\n  .w_QmIa_detail {\n    min-height: 360px;\n  }\n\n  .w_QmIa_settingsGrid {\n    grid-template-columns: 1fr;\n  }\n\n  .w_QmIa_schedulePanel {\n    padding: 16px 14px;\n  }\n}\n"
+  style.textContent = ".w_QmIa_root {\n  min-width: 0;\n  height: 100%;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  flex-direction: column;\n  font-size: 13px;\n  display: flex;\n  container-type: inline-size;\n}\n\n.w_QmIa_topbar {\n  border-bottom: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  justify-content: space-between;\n  align-items: center;\n  gap: 16px;\n  min-height: 68px;\n  padding: 12px 18px;\n  display: flex;\n}\n\n.w_QmIa_brand {\n  align-items: center;\n  gap: 11px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_brandMark {\n  width: 36px;\n  height: 36px;\n  color: var(--dsw-alias-label-primary-foreground);\n  background: var(--dsw-alias-button-primary-fill);\n  box-shadow: 0 4px 12px color-mix(in srgb, var(--dsw-alias-button-primary-fill) 28%, transparent);\n  border-radius: 10px;\n  flex: none;\n  place-items: center;\n  display: grid;\n}\n\n.w_QmIa_brandCopy {\n  min-width: 0;\n}\n\n.w_QmIa_brandTitleRow {\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_brandName {\n  letter-spacing: .01em;\n  font-size: 15px;\n  font-weight: 700;\n}\n\n.w_QmIa_workspaceHeaderSelect, .w_QmIa_workspaceSelect {\n  border: 1px solid var(--dsw-alias-divider-default);\n  min-width: 0;\n  max-width: 360px;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  font: inherit;\n  border-radius: 7px;\n  padding: 6px 9px;\n  font-size: 12px;\n}\n\n.w_QmIa_workspaceHeaderSelect {\n  max-width: 260px;\n}\n\n.w_QmIa_brandAddress, .w_QmIa_brandModel {\n  max-width: 360px;\n  color: var(--dsw-alias-label-secondary);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  margin-top: 3px;\n  font-size: 12px;\n  overflow: hidden;\n}\n\n.w_QmIa_brandGroup {\n  max-width: 360px;\n  color: var(--dsw-alias-label-tertiary);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  margin-top: 2px;\n  font-size: 11px;\n  overflow: hidden;\n}\n\n.w_QmIa_topbarActions {\n  flex: none;\n  align-items: center;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_settingsButton {\n  border: 1px solid var(--dsw-alias-divider-default, #d1d5db);\n  width: 36px;\n  height: 36px;\n  color: var(--dsw-alias-label-secondary, #4b5563);\n  cursor: pointer;\n  background: none;\n  border-radius: 12px;\n  place-items: center;\n  padding: 0;\n  font-size: 18px;\n  display: grid;\n}\n\n.w_QmIa_settingsButton:hover {\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-3);\n}\n\n.w_QmIa_taskActions {\n  align-items: center;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_settingsPanel {\n  flex: 1;\n  align-content: start;\n  gap: 18px;\n  min-height: 0;\n  padding: 22px;\n  display: grid;\n  overflow: auto;\n}\n\n.w_QmIa_settingsHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_settingsGrid {\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 15px 18px;\n  display: grid;\n}\n\n.w_QmIa_rangeRow {\n  align-items: center;\n  gap: 10px;\n  display: flex;\n}\n\n.w_QmIa_rangeRow .w_QmIa_input {\n  flex: 1;\n}\n\n.w_QmIa_settingsAdvanced {\n  border-top: 1px solid var(--dsw-alias-divider-default);\n  padding: 14px 0 0;\n}\n\n.w_QmIa_settingsAdvanced summary {\n  cursor: pointer;\n  color: var(--dsw-alias-label-secondary);\n  font-size: 13px;\n  font-weight: 650;\n}\n\n.w_QmIa_settingsActions {\n  justify-content: flex-start;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_connection {\n  color: var(--dsw-alias-label-secondary);\n  white-space: nowrap;\n  align-items: center;\n  gap: 7px;\n  font-size: 12px;\n  display: inline-flex;\n}\n\n.w_QmIa_connectionDot, .w_QmIa_replyStateDot {\n  background: var(--dsw-alias-label-tertiary);\n  border-radius: 50%;\n  width: 8px;\n  height: 8px;\n}\n\n.w_QmIa_connection_connected .w_QmIa_connectionDot {\n  background: var(--dsw-alias-state-success-primary);\n}\n\n.w_QmIa_connection_connecting .w_QmIa_connectionDot {\n  background: var(--dsw-alias-state-warn-primary);\n}\n\n.w_QmIa_connection_error .w_QmIa_connectionDot, .w_QmIa_connection_disconnected .w_QmIa_connectionDot {\n  background: var(--dsw-alias-state-error-primary);\n}\n\n.w_QmIa_mailbox {\n  flex-direction: column;\n  flex: 1;\n  min-height: 0;\n  display: flex;\n}\n\n.w_QmIa_workbenchTabs {\n  border-bottom: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  gap: 4px;\n  padding: 10px 18px 0;\n  display: flex;\n}\n\n.w_QmIa_workbenchTab {\n  color: var(--dsw-alias-label-secondary);\n  cursor: pointer;\n  font: inherit;\n  background: none;\n  border: 0;\n  border-bottom: 2px solid #0000;\n  padding: 8px 12px;\n  font-size: 13px;\n}\n\n.w_QmIa_workbenchTab:hover, .w_QmIa_workbenchTabActive {\n  color: var(--dsw-alias-label-primary);\n  border-bottom-color: var(--dsw-alias-button-primary-fill);\n}\n\n.w_QmIa_workbench {\n  flex: 1;\n  min-height: 0;\n  padding: 24px 22px 30px;\n  overflow: auto;\n}\n\n.w_QmIa_workbenchHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 16px;\n  display: flex;\n}\n\n.w_QmIa_workbenchUpdated {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n}\n\n.w_QmIa_metricGrid {\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 12px;\n  margin-top: 20px;\n  display: grid;\n}\n\n.w_QmIa_metricCard {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 11px;\n  gap: 5px;\n  padding: 16px;\n  display: grid;\n}\n\n.w_QmIa_metricLabel {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n}\n\n.w_QmIa_metricCard strong {\n  font-size: 27px;\n  line-height: 1.1;\n}\n\n.w_QmIa_metricHint {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n}\n\n.w_QmIa_workbenchGrid {\n  grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr);\n  gap: 14px;\n  margin-top: 18px;\n  display: grid;\n}\n\n.w_QmIa_workbenchPanel {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 11px;\n  min-width: 0;\n  padding: 16px;\n}\n\n.w_QmIa_panelTitle {\n  margin-bottom: 12px;\n  font-size: 14px;\n  font-weight: 700;\n}\n\n.w_QmIa_uiButton {\n  border: 1px solid var(--dsw-alias-divider-default, #d1d5db);\n  background: var(--dsw-alias-bg-layer-1, #fff);\n  min-height: 34px;\n  color: var(--dsw-alias-label-primary, #1f2937);\n  cursor: pointer;\n  border-radius: 8px;\n  justify-content: center;\n  align-items: center;\n  gap: 6px;\n  padding: 7px 12px;\n  display: inline-flex;\n}\n\n.w_QmIa_uiButton:hover {\n  background: var(--dsw-alias-bg-layer-2, #f3f4f6);\n}\n\n.w_QmIa_uiButton:disabled {\n  opacity: .55;\n  cursor: default;\n}\n\n.w_QmIa_uiButtonPrimary {\n  background: var(--dsw-alias-button-primary-fill, #2563eb);\n  color: var(--dsw-alias-label-primary-foreground, #fff);\n  border-color: #0000;\n}\n\n.w_QmIa_uiButtonSmall {\n  min-height: 30px;\n  padding: 5px 10px;\n  font-size: 12px;\n}\n\n.w_QmIa_uiTag {\n  white-space: nowrap;\n  border-radius: 999px;\n  align-items: center;\n  min-height: 22px;\n  padding: 2px 8px;\n  font-size: 12px;\n  display: inline-flex;\n}\n\n.w_QmIa_uiTag_neutral {\n  background: var(--dsw-alias-bg-layer-2);\n  color: var(--dsw-alias-text-secondary);\n}\n\n.w_QmIa_uiTag_info {\n  color: #2563eb;\n  background: #3b82f626;\n}\n\n.w_QmIa_uiTag_success {\n  color: #15803d;\n  background: #16a34a26;\n}\n\n.w_QmIa_uiTag_warning {\n  color: #b45309;\n  background: #d9770626;\n}\n\n.w_QmIa_uiTag_danger {\n  color: #b91c1c;\n  background: #dc262626;\n}\n\n.w_QmIa_settingsForm {\n  gap: 12px;\n  display: grid;\n}\n\n.w_QmIa_allowlistPanel {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 10px;\n  gap: 9px;\n  padding: 14px;\n  display: grid;\n}\n\n.w_QmIa_allowlistAdd {\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_allowlistAdd .w_QmIa_input {\n  flex: 1;\n  min-width: 0;\n}\n\n.w_QmIa_allowlistItems {\n  gap: 6px;\n  display: grid;\n}\n\n.w_QmIa_allowlistItem {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-1);\n  border-radius: 7px;\n  justify-content: space-between;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  padding: 7px 9px;\n  font-size: 13px;\n  display: flex;\n}\n\n.w_QmIa_allowlistItem > span {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n  overflow: hidden;\n}\n\n.w_QmIa_settingsField {\n  gap: 6px;\n  display: grid;\n}\n\n.w_QmIa_settingsField > span {\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.w_QmIa_settingsField input {\n  box-sizing: border-box;\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-1);\n  width: 100%;\n  color: inherit;\n  border-radius: 7px;\n  padding: 8px 10px;\n}\n\n.w_QmIa_projectList, .w_QmIa_activityList {\n  gap: 5px;\n  display: grid;\n}\n\n.w_QmIa_projectLine, .w_QmIa_activityItem {\n  min-width: 0;\n  color: inherit;\n  cursor: pointer;\n  text-align: left;\n  background: none;\n  border: 0;\n  border-radius: 8px;\n  align-items: center;\n  gap: 10px;\n  padding: 11px 9px;\n  display: flex;\n}\n\n.w_QmIa_projectLine:hover, .w_QmIa_activityItem:hover {\n  background: var(--dsw-alias-bg-layer-3);\n}\n\n.w_QmIa_projectStatus {\n  background: var(--dsw-alias-label-tertiary);\n  border-radius: 50%;\n  flex: none;\n  width: 8px;\n  height: 8px;\n}\n\n.w_QmIa_projectStatus_pending, .w_QmIa_projectStatus_delivered, .w_QmIa_projectStatus_help_needed {\n  background: var(--dsw-alias-state-warn-primary);\n}\n\n.w_QmIa_projectStatus_completed {\n  background: var(--dsw-alias-state-success-primary);\n}\n\n.w_QmIa_projectStatus_failed, .w_QmIa_projectStatus_rejected {\n  background: var(--dsw-alias-state-error-primary);\n}\n\n.w_QmIa_projectCopy {\n  flex: 1;\n  gap: 3px;\n  min-width: 0;\n  display: grid;\n}\n\n.w_QmIa_projectCopy strong, .w_QmIa_projectCopy span {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  overflow: hidden;\n}\n\n.w_QmIa_projectCopy strong {\n  font-size: 13px;\n}\n\n.w_QmIa_projectCopy span, .w_QmIa_activityPeer {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 11px;\n}\n\n.w_QmIa_activityItem {\n  grid-template-columns: 94px minmax(0, 1fr);\n  gap: 3px 10px;\n  display: grid;\n}\n\n.w_QmIa_activityDate {\n  color: var(--dsw-alias-label-tertiary);\n  grid-row: span 2;\n  font-size: 11px;\n}\n\n.w_QmIa_activityTitle {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 13px;\n  overflow: hidden;\n}\n\n@container (width <= 680px) {\n  .w_QmIa_metricGrid, .w_QmIa_workbenchGrid {\n    grid-template-columns: 1fr;\n  }\n}\n\n.w_QmIa_navigation {\n  border-bottom: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  flex-wrap: nowrap;\n  align-items: center;\n  gap: 22px;\n  min-width: 0;\n  padding: 11px 18px;\n  display: flex;\n  overflow: visible;\n}\n\n.w_QmIa_navigationGroup {\n  flex: none;\n  align-items: center;\n  gap: 6px;\n  display: flex;\n}\n\n.w_QmIa_navigationGroup + .w_QmIa_navigationGroup {\n  border-left: 1px solid var(--dsw-alias-divider-default);\n  margin-top: 0;\n  padding-left: 22px;\n}\n\n.w_QmIa_navigationTitle {\n  color: var(--dsw-alias-label-primary);\n  letter-spacing: 0;\n  white-space: nowrap;\n  margin: 0 7px 0 0;\n  font-size: 15px;\n  font-weight: 800;\n}\n\n.w_QmIa_folderItem, .w_QmIa_statusItem {\n  width: auto;\n  color: var(--dsw-alias-label-secondary);\n  cursor: pointer;\n  font: inherit;\n  text-align: left;\n  white-space: nowrap;\n  background: none;\n  border: 1px solid #0000;\n  border-radius: 8px;\n  justify-content: space-between;\n  align-items: center;\n  gap: 8px;\n  margin: 0;\n  padding: 8px 10px;\n  font-size: 13px;\n  display: flex;\n}\n\n.w_QmIa_folderItem:hover, .w_QmIa_folderItemActive, .w_QmIa_statusItem:hover, .w_QmIa_statusItemActive {\n  color: var(--dsw-alias-label-primary);\n  border-color: var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-3);\n}\n\n.w_QmIa_folderItemActive {\n  box-shadow: inset 0 -2px 0 var(--dsw-alias-button-primary-fill);\n  font-weight: 700;\n}\n\n.w_QmIa_statusItem {\n  justify-content: flex-start;\n}\n\n.w_QmIa_statusItem > span {\n  align-items: center;\n  gap: 8px;\n  display: inline-flex;\n}\n\n.w_QmIa_navCount {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 12px;\n}\n\n.w_QmIa_mailboxMain {\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n}\n\n.w_QmIa_mailboxToolbar {\n  border-bottom: 1px solid var(--dsw-alias-divider-default);\n  justify-content: space-between;\n  align-items: center;\n  gap: 12px;\n  padding: 17px 20px 14px;\n  display: flex;\n}\n\n.w_QmIa_toolbarActions {\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_searchInput {\n  box-sizing: border-box;\n  border: 1px solid var(--dsw-alias-label-tertiary);\n  width: min(260px, 32vw);\n  min-width: 110px;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  font: inherit;\n  border-radius: 8px;\n  padding: 8px 10px;\n  font-size: 13px;\n}\n\n.w_QmIa_searchInput:focus {\n  outline: 2px solid var(--dsw-alias-button-primary-fill);\n  outline-offset: 1px;\n}\n\n.w_QmIa_pageTitle {\n  font-size: 19px;\n  font-weight: 700;\n  line-height: 1.35;\n}\n\n.w_QmIa_subtle {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n  line-height: 1.5;\n}\n\n.w_QmIa_content {\n  flex: 1;\n  grid-template-columns: minmax(245px, 38%) minmax(0, 1fr);\n  min-height: 0;\n  display: grid;\n}\n\n.w_QmIa_list {\n  border-right: 1px solid var(--dsw-alias-divider-default);\n  min-width: 0;\n  overflow: auto;\n}\n\n.w_QmIa_content > [data-ami-region=\"task-detail\"] {\n  min-width: 0;\n  min-height: 0;\n  overflow: auto;\n}\n\n.w_QmIa_task {\n  border: 0;\n  border-bottom: 1px solid var(--dsw-alias-divider-default);\n  width: 100%;\n  color: inherit;\n  cursor: pointer;\n  text-align: left;\n  background: none;\n  padding: 15px 16px;\n  display: block;\n}\n\n.w_QmIa_task:hover, .w_QmIa_taskSelected {\n  background: var(--dsw-alias-bg-layer-2);\n}\n\n.w_QmIa_taskSelected {\n  box-shadow: inset 3px 0 0 var(--dsw-alias-button-primary-fill);\n}\n\n.w_QmIa_taskHeader, .w_QmIa_taskIdentity, .w_QmIa_taskSubject {\n  align-items: center;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_taskHeader, .w_QmIa_taskSubject {\n  justify-content: space-between;\n  gap: 9px;\n}\n\n.w_QmIa_taskIdentity {\n  gap: 9px;\n}\n\n.w_QmIa_avatar, .w_QmIa_avatarLarge {\n  color: var(--dsw-alias-label-primary-foreground);\n  background: var(--dsw-alias-button-primary-fill);\n  border-radius: 50%;\n  flex: none;\n  place-items: center;\n  font-weight: 700;\n  display: grid;\n}\n\n.w_QmIa_avatar {\n  width: 30px;\n  height: 30px;\n  font-size: 13px;\n}\n\n.w_QmIa_avatarLarge {\n  width: 42px;\n  height: 42px;\n  font-size: 17px;\n}\n\n.w_QmIa_taskPeer {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n  font-size: 13px;\n  font-weight: 700;\n  overflow: hidden;\n}\n\n.w_QmIa_taskDate {\n  color: var(--dsw-alias-label-tertiary);\n  flex: none;\n  font-size: 11px;\n}\n\n.w_QmIa_taskSubject {\n  margin-top: 12px;\n  font-size: 14px;\n  font-weight: 650;\n}\n\n.w_QmIa_taskSubject > span:first-child {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n  overflow: hidden;\n}\n\n.w_QmIa_taskPreview {\n  color: var(--dsw-alias-label-secondary);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  margin-top: 8px;\n  font-size: 12px;\n  line-height: 1.5;\n  display: block;\n  overflow: hidden;\n}\n\n.w_QmIa_detail {\n  min-width: 0;\n  padding: 22px 22px 28px;\n  overflow: auto;\n}\n\n.w_QmIa_detailHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_detailIdentity {\n  align-items: center;\n  gap: 12px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_detailTitle {\n  text-overflow: ellipsis;\n  font-size: 20px;\n  font-weight: 750;\n  line-height: 1.35;\n  overflow: hidden;\n}\n\n.w_QmIa_detailMeta {\n  color: var(--dsw-alias-label-secondary);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  margin-top: 5px;\n  font-size: 13px;\n  overflow: hidden;\n}\n\n.w_QmIa_detailSummary {\n  color: var(--dsw-alias-label-secondary);\n  justify-content: space-between;\n  gap: 12px;\n  margin: 18px 0 10px;\n  font-size: 12px;\n  display: flex;\n}\n\n.w_QmIa_replyState {\n  border: 1px solid var(--dsw-alias-divider-default);\n  color: var(--dsw-alias-label-secondary);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 9px;\n  align-items: center;\n  gap: 8px;\n  padding: 10px 12px;\n  font-size: 12px;\n  display: flex;\n}\n\n.w_QmIa_replyStateDot {\n  background: var(--dsw-alias-state-success-primary);\n}\n\n.w_QmIa_timeline {\n  gap: 12px;\n  margin-top: 18px;\n  display: grid;\n}\n\n.w_QmIa_message {\n  border: 1px solid var(--dsw-alias-divider-default);\n  border-left: 4px solid var(--dsw-alias-label-tertiary);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 10px;\n  padding: 0;\n}\n\n.w_QmIa_messageReply {\n  border-left-color: var(--dsw-alias-state-success-primary);\n}\n\n.w_QmIa_messageSummary {\n  cursor: pointer;\n  padding: 15px 16px;\n  list-style: none;\n  display: block;\n}\n\n.w_QmIa_messageSummary::-webkit-details-marker {\n  display: none;\n}\n\n.w_QmIa_messageSummary:after {\n  float: right;\n  color: var(--dsw-alias-label-tertiary);\n  content: \"⌄\";\n  margin-left: 8px;\n}\n\n.w_QmIa_message[open] .w_QmIa_messageSummary:after {\n  content: \"⌃\";\n}\n\n.w_QmIa_messageHeader {\n  min-width: 0;\n  color: var(--dsw-alias-label-secondary);\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  font-size: 12px;\n  display: flex;\n}\n\n.w_QmIa_messageKind {\n  align-items: center;\n  gap: 7px;\n  font-weight: 650;\n  display: inline-flex;\n}\n\n.w_QmIa_messageDot {\n  background: var(--dsw-alias-label-tertiary);\n  border-radius: 50%;\n  width: 7px;\n  height: 7px;\n}\n\n.w_QmIa_messageReply .w_QmIa_messageDot {\n  background: var(--dsw-alias-state-success-primary);\n}\n\n.w_QmIa_messageIntent {\n  color: var(--dsw-alias-label-tertiary);\n  font-weight: 400;\n}\n\n.w_QmIa_messageDate {\n  max-width: 42%;\n  color: var(--dsw-alias-label-tertiary);\n  text-align: right;\n  white-space: nowrap;\n  flex: none;\n  font-size: 11px;\n  line-height: 1.4;\n}\n\n.w_QmIa_messageParticipants {\n  min-width: 0;\n  color: var(--dsw-alias-label-secondary);\n  align-items: center;\n  gap: 6px;\n  margin-top: 7px;\n  font-size: 12px;\n  line-height: 1.4;\n  display: flex;\n}\n\n.w_QmIa_messageParticipants > span:not(.w_QmIa_messageArrow) {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n  overflow: hidden;\n}\n\n.w_QmIa_messageArrow {\n  color: var(--dsw-alias-label-tertiary);\n  flex: none;\n}\n\n.w_QmIa_messagePreview {\n  max-width: 100%;\n  color: var(--dsw-alias-label-secondary);\n  -webkit-line-clamp: 2;\n  overflow-wrap: anywhere;\n  -webkit-box-orient: vertical;\n  margin-top: 9px;\n  font-size: 13px;\n  line-height: 1.5;\n  display: -webkit-box;\n  overflow: hidden;\n}\n\n.w_QmIa_messageBody {\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  padding: 0 16px 15px;\n  font-size: 14px;\n  line-height: 1.7;\n}\n\n.w_QmIa_attachments {\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 7px;\n  padding: 0 16px 15px;\n  display: flex;\n}\n\n.w_QmIa_attachmentsTitle {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n  font-weight: 650;\n}\n\n.w_QmIa_attachment, .w_QmIa_attachmentName {\n  border: 1px solid var(--dsw-alias-divider-default);\n  max-width: 100%;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  font: inherit;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  border-radius: 6px;\n  padding: 5px 8px;\n  font-size: 12px;\n  overflow: hidden;\n}\n\n.w_QmIa_attachment {\n  cursor: pointer;\n}\n\n.w_QmIa_attachment:hover {\n  background: var(--dsw-alias-bg-layer-3);\n}\n\n.w_QmIa_messageSource {\n  color: var(--dsw-alias-label-tertiary);\n  margin-top: 11px;\n  font-size: 12px;\n}\n\n.w_QmIa_composer {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 11px;\n  gap: 10px;\n  margin-top: 18px;\n  padding: 16px;\n  display: grid;\n}\n\n.w_QmIa_composerTitle {\n  font-size: 14px;\n  font-weight: 700;\n}\n\n.w_QmIa_composerActions, .w_QmIa_detailActions {\n  justify-content: flex-end;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_replyTextarea, .w_QmIa_input, .w_QmIa_textarea {\n  box-sizing: border-box;\n  border: 1px solid var(--dsw-alias-label-tertiary);\n  width: 100%;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  font: inherit;\n  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-divider-default) 45%, transparent);\n  border-radius: 8px;\n  padding: 11px 12px;\n  font-size: 14px;\n  line-height: 1.55;\n}\n\n.w_QmIa_attachmentInput {\n  box-sizing: border-box;\n  resize: vertical;\n  border: 1px solid var(--dsw-alias-label-tertiary);\n  width: 100%;\n  min-height: 56px;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  font: inherit;\n  border-radius: 8px;\n  padding: 9px 11px;\n  font-size: 13px;\n  line-height: 1.5;\n}\n\n.w_QmIa_directoryCandidates {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-1);\n  border-radius: 8px;\n  gap: 4px;\n  margin-top: 6px;\n  padding: 4px;\n  display: grid;\n}\n\n.w_QmIa_directoryCandidate {\n  color: inherit;\n  cursor: pointer;\n  text-align: left;\n  background: none;\n  border: 0;\n  border-radius: 6px;\n  gap: 2px;\n  padding: 8px 10px;\n  display: grid;\n}\n\n.w_QmIa_directoryCandidate:hover {\n  background: var(--dsw-alias-bg-layer-2);\n}\n\n.w_QmIa_directoryCandidate span {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n  font-weight: 400;\n}\n\n.w_QmIa_replyTextarea {\n  resize: vertical;\n  min-height: 120px;\n}\n\n.w_QmIa_input:focus, .w_QmIa_textarea:focus, .w_QmIa_replyTextarea:focus, .w_QmIa_attachmentInput:focus {\n  outline: 2px solid var(--dsw-alias-button-primary-fill);\n  outline-offset: 1px;\n}\n\n.w_QmIa_detailHint {\n  border: 1px solid var(--dsw-alias-divider-default);\n  color: var(--dsw-alias-label-secondary);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 9px;\n  margin-top: 18px;\n  padding: 13px 14px;\n  font-size: 13px;\n  line-height: 1.6;\n}\n\n.w_QmIa_metaDisclosure {\n  border-top: 1px solid var(--dsw-alias-divider-default);\n  color: var(--dsw-alias-label-secondary);\n  margin-top: 20px;\n  padding-top: 14px;\n}\n\n.w_QmIa_metaDisclosure summary {\n  cursor: pointer;\n  font-size: 13px;\n  font-weight: 650;\n}\n\n.w_QmIa_observationGrid {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 9px;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px 18px;\n  margin-top: 13px;\n  padding: 14px;\n  display: grid;\n}\n\n.w_QmIa_observationGrid > div {\n  min-width: 0;\n  color: var(--dsw-alias-label-primary);\n  gap: 5px;\n  font-size: 12px;\n  display: grid;\n}\n\n.w_QmIa_observationLabel {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n}\n\n.w_QmIa_observationGrid code {\n  font: inherit;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  overflow: hidden;\n}\n\n.w_QmIa_sessionCell {\n  justify-content: space-between;\n  align-items: center;\n  gap: 8px;\n  display: flex !important;\n}\n\n.w_QmIa_sessionCell > span:last-child {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  overflow: hidden;\n}\n\n.w_QmIa_empty, .w_QmIa_emptyDetail {\n  color: var(--dsw-alias-label-secondary);\n  text-align: center;\n  padding: 36px 20px;\n  font-size: 13px;\n  line-height: 1.6;\n}\n\n.w_QmIa_emptyDetail {\n  place-items: center;\n  min-height: 100%;\n  display: grid;\n}\n\n.w_QmIa_composePage {\n  flex: 1;\n  align-content: start;\n  gap: 18px;\n  min-height: 0;\n  padding: 24px 22px;\n  display: grid;\n  overflow: auto;\n}\n\n.w_QmIa_composeHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_composeCard {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 11px;\n  gap: 15px;\n  max-width: 680px;\n  padding: 20px;\n  display: grid;\n}\n\n.w_QmIa_label {\n  color: var(--dsw-alias-label-secondary);\n  gap: 7px;\n  font-size: 13px;\n  font-weight: 650;\n  display: grid;\n}\n\n.w_QmIa_textarea {\n  resize: vertical;\n  min-height: 150px;\n}\n\n.w_QmIa_formActions {\n  justify-content: flex-end;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_workspaceControl {\n  color: var(--dsw-alias-label-secondary);\n  gap: 7px;\n  font-size: 13px;\n  font-weight: 650;\n  display: grid;\n}\n\n.w_QmIa_notice, .w_QmIa_noticeWarn, .w_QmIa_errorNotice {\n  color: var(--dsw-alias-label-secondary);\n  padding: 11px 16px;\n  font-size: 13px;\n  line-height: 1.55;\n}\n\n.w_QmIa_noticeWarn {\n  color: var(--dsw-alias-label-primary);\n  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent);\n}\n\n.w_QmIa_errorNotice {\n  color: var(--dsw-alias-state-error-primary);\n  padding: 0;\n}\n\n.w_QmIa_schedulePanel {\n  flex: 1;\n  align-content: start;\n  gap: 18px;\n  min-height: 0;\n  padding: 22px;\n  display: grid;\n  overflow: auto;\n}\n\n.w_QmIa_scheduleHeaderActions {\n  flex: none;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_scheduleList {\n  gap: 10px;\n  display: grid;\n}\n\n.w_QmIa_scheduleCard {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 10px;\n  gap: 10px;\n  padding: 15px 16px;\n  display: grid;\n}\n\n.w_QmIa_scheduleCardHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_scheduleCardTitle {\n  min-width: 0;\n  color: var(--dsw-alias-label-primary);\n  overflow-wrap: anywhere;\n  font-size: 14px;\n  font-weight: 700;\n}\n\n.w_QmIa_scheduleCardMeta {\n  min-width: 0;\n  color: var(--dsw-alias-label-secondary);\n  overflow-wrap: anywhere;\n  font-size: 12px;\n  line-height: 1.5;\n  overflow: hidden;\n}\n\n.w_QmIa_scheduleCardActions {\n  flex-wrap: wrap;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_scheduleEditor {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 10px;\n  gap: 15px;\n  padding: 18px;\n  display: grid;\n}\n\n.w_QmIa_contactsPage {\n  flex: 1;\n  align-content: start;\n  gap: 18px;\n  min-height: 0;\n  padding: 24px 22px;\n  display: grid;\n  overflow: auto;\n}\n\n.w_QmIa_contactsSection {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 11px;\n  gap: 12px;\n  padding: 16px;\n  display: grid;\n}\n\n.w_QmIa_sectionHeader, .w_QmIa_groupCardHeader, .w_QmIa_groupToggle {\n  justify-content: space-between;\n  align-items: center;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_contactAdd {\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  display: flex;\n}\n\n.w_QmIa_contactAdd .w_QmIa_input {\n  flex: 1;\n  min-width: 0;\n}\n\n.w_QmIa_contactList, .w_QmIa_groupList {\n  gap: 8px;\n  display: grid;\n}\n\n.w_QmIa_contactRow, .w_QmIa_memberRow {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-1);\n  border-radius: 8px;\n  align-items: center;\n  gap: 9px;\n  min-width: 0;\n  padding: 9px 10px;\n  display: flex;\n}\n\n.w_QmIa_contactRow > span, .w_QmIa_memberRow > span:first-child {\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n}\n\n.w_QmIa_permissionSelect {\n  border: 1px solid var(--dsw-alias-divider-default);\n  width: 110px;\n  color: inherit;\n  background: var(--dsw-alias-bg-layer-1);\n  border-radius: 7px;\n  padding: 6px 8px;\n}\n\n.w_QmIa_groupCard, .w_QmIa_inviteCard {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-1);\n  border-radius: 9px;\n  gap: 10px;\n  padding: 13px 14px;\n  display: grid;\n}\n\n.w_QmIa_groupToggle {\n  width: 100%;\n  color: inherit;\n  cursor: pointer;\n  text-align: left;\n  background: none;\n  border: 0;\n  padding: 0;\n}\n\n.w_QmIa_groupToggle > span:first-child {\n  gap: 4px;\n  min-width: 0;\n  display: grid;\n}\n\n.w_QmIa_groupMeta, .w_QmIa_groupId {\n  color: var(--dsw-alias-label-secondary);\n  overflow-wrap: anywhere;\n  font-size: 12px;\n  line-height: 1.5;\n}\n\n.w_QmIa_groupExpanded {\n  border-top: 1px solid var(--dsw-alias-divider-default);\n  gap: 10px;\n  padding-top: 10px;\n  display: grid;\n}\n\n.w_QmIa_memberList {\n  gap: 6px;\n  display: grid;\n}\n\n.w_QmIa_memberRow {\n  font-size: 12px;\n}\n\n.w_QmIa_memberRow > span:nth-child(2), .w_QmIa_memberRow > span:nth-child(3) {\n  color: var(--dsw-alias-label-secondary);\n  white-space: nowrap;\n}\n\n.w_QmIa_groupActions {\n  justify-content: flex-end;\n  gap: 8px;\n  display: flex;\n}\n\n.w_QmIa_scheduleEditorTitle {\n  color: var(--dsw-alias-label-primary);\n  font-size: 15px;\n  font-weight: 700;\n}\n\n.w_QmIa_scheduleEnabled {\n  color: var(--dsw-alias-label-secondary);\n  align-items: center;\n  gap: 8px;\n  font-size: 13px;\n  font-weight: 650;\n  display: flex;\n}\n\n.w_QmIa_approvalOverlay {\n  z-index: 20;\n  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 72%, transparent);\n  place-items: center;\n  padding: 20px;\n  display: grid;\n  position: fixed;\n  inset: 0;\n}\n\n.w_QmIa_approvalDialog {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-1);\n  border-radius: 13px;\n  gap: 16px;\n  width: min(680px, 100%);\n  max-height: min(760px, 92vh);\n  padding: 22px;\n  display: grid;\n  overflow: auto;\n  box-shadow: 0 18px 60px #00000038;\n}\n\n.w_QmIa_approvalHeader {\n  justify-content: space-between;\n  align-items: flex-start;\n  gap: 12px;\n  display: flex;\n}\n\n.w_QmIa_approvalDetails {\n  border: 1px solid var(--dsw-alias-divider-default);\n  background: var(--dsw-alias-bg-layer-2);\n  border-radius: 10px;\n  gap: 11px;\n  padding: 15px;\n  display: grid;\n}\n\n.w_QmIa_approvalDetails > div {\n  gap: 4px;\n  min-width: 0;\n  display: grid;\n}\n\n.w_QmIa_approvalDetails > div > span {\n  color: var(--dsw-alias-label-secondary);\n  font-size: 12px;\n}\n\n.w_QmIa_approvalDetails strong {\n  overflow-wrap: anywhere;\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.w_QmIa_approvalBody pre {\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  max-height: 250px;\n  color: var(--dsw-alias-label-primary);\n  font: inherit;\n  margin: 4px 0 0;\n  font-size: 13px;\n  line-height: 1.6;\n  overflow: auto;\n}\n\n.w_QmIa_approvalActions {\n  justify-content: flex-end;\n  gap: 8px;\n  display: flex;\n}\n\n@media (width <= 720px) {\n  .w_QmIa_navigation {\n    gap: 12px;\n    padding-inline: 12px;\n  }\n\n  .w_QmIa_navigationGroup + .w_QmIa_navigationGroup {\n    padding-left: 12px;\n  }\n\n  .w_QmIa_content {\n    grid-template-columns: 1fr;\n  }\n\n  .w_QmIa_list {\n    border-right: 0;\n    border-bottom: 1px solid var(--dsw-alias-divider-default);\n    max-height: 42%;\n  }\n}\n\n@media (width <= 480px) {\n  .w_QmIa_topbar {\n    align-items: flex-start;\n    padding: 10px 12px;\n  }\n\n  .w_QmIa_connection {\n    display: none;\n  }\n\n  .w_QmIa_topbarActions {\n    gap: 5px;\n  }\n\n  .w_QmIa_mailboxToolbar, .w_QmIa_detail, .w_QmIa_composePage {\n    padding-inline: 14px;\n  }\n\n  .w_QmIa_observationGrid {\n    grid-template-columns: 1fr;\n  }\n\n  .w_QmIa_messageHeader {\n    flex-direction: column;\n    align-items: flex-start;\n    gap: 5px;\n  }\n\n  .w_QmIa_toolbarActions {\n    flex: 1;\n  }\n\n  .w_QmIa_searchInput {\n    width: 100%;\n  }\n}\n\n@container (width <= 760px) {\n  .w_QmIa_navigation {\n    gap: 12px;\n    padding-inline: 12px;\n  }\n\n  .w_QmIa_navigationGroup + .w_QmIa_navigationGroup {\n    padding-left: 12px;\n  }\n}\n\n@container (width <= 540px) {\n  .w_QmIa_content {\n    grid-template-columns: 1fr;\n  }\n\n  .w_QmIa_list {\n    border-right: 0;\n    border-bottom: 1px solid var(--dsw-alias-divider-default);\n    max-height: 42%;\n  }\n\n  .w_QmIa_detail {\n    min-height: 360px;\n  }\n\n  .w_QmIa_settingsGrid {\n    grid-template-columns: 1fr;\n  }\n\n  .w_QmIa_schedulePanel {\n    padding: 16px 14px;\n  }\n}\n"
   document.head.appendChild(style)
 }
 window.__ModuleLoader__.load({
@@ -58,6 +58,11 @@ window.__ModuleLoader__.load({
 			"connection_disconnected": "w_QmIa_connection_disconnected",
 			"connection_error": "w_QmIa_connection_error",
 			"connectionDot": "w_QmIa_connectionDot",
+			"contactAdd": "w_QmIa_contactAdd",
+			"contactList": "w_QmIa_contactList",
+			"contactRow": "w_QmIa_contactRow",
+			"contactsPage": "w_QmIa_contactsPage",
+			"contactsSection": "w_QmIa_contactsSection",
 			"content": "w_QmIa_content",
 			"detail": "w_QmIa_detail",
 			"detailActions": "w_QmIa_detailActions",
@@ -75,12 +80,23 @@ window.__ModuleLoader__.load({
 			"folderItem": "w_QmIa_folderItem",
 			"folderItemActive": "w_QmIa_folderItemActive",
 			"formActions": "w_QmIa_formActions",
+			"groupActions": "w_QmIa_groupActions",
+			"groupCard": "w_QmIa_groupCard",
+			"groupCardHeader": "w_QmIa_groupCardHeader",
+			"groupExpanded": "w_QmIa_groupExpanded",
+			"groupId": "w_QmIa_groupId",
+			"groupList": "w_QmIa_groupList",
+			"groupMeta": "w_QmIa_groupMeta",
+			"groupToggle": "w_QmIa_groupToggle",
 			"input": "w_QmIa_input",
+			"inviteCard": "w_QmIa_inviteCard",
 			"label": "w_QmIa_label",
 			"list": "w_QmIa_list",
 			"mailbox": "w_QmIa_mailbox",
 			"mailboxMain": "w_QmIa_mailboxMain",
 			"mailboxToolbar": "w_QmIa_mailboxToolbar",
+			"memberList": "w_QmIa_memberList",
+			"memberRow": "w_QmIa_memberRow",
 			"message": "w_QmIa_message",
 			"messageArrow": "w_QmIa_messageArrow",
 			"messageBody": "w_QmIa_messageBody",
@@ -109,6 +125,7 @@ window.__ModuleLoader__.load({
 			"observationLabel": "w_QmIa_observationLabel",
 			"pageTitle": "w_QmIa_pageTitle",
 			"panelTitle": "w_QmIa_panelTitle",
+			"permissionSelect": "w_QmIa_permissionSelect",
 			"projectCopy": "w_QmIa_projectCopy",
 			"projectLine": "w_QmIa_projectLine",
 			"projectList": "w_QmIa_projectList",
@@ -136,6 +153,7 @@ window.__ModuleLoader__.load({
 			"scheduleList": "w_QmIa_scheduleList",
 			"schedulePanel": "w_QmIa_schedulePanel",
 			"searchInput": "w_QmIa_searchInput",
+			"sectionHeader": "w_QmIa_sectionHeader",
 			"sessionCell": "w_QmIa_sessionCell",
 			"settingsActions": "w_QmIa_settingsActions",
 			"settingsAdvanced": "w_QmIa_settingsAdvanced",
@@ -386,6 +404,9 @@ window.__ModuleLoader__.load({
 		function statusLabel(status, t) {
 			return status === "unconfigured" ? "" : t(status);
 		}
+		function groupMemberStatusLabel(status, t) {
+			return t(`groupMemberStatus_${status}`);
+		}
 		function capabilityLabel(value, t) {
 			return value ? t("available") : t("unavailable");
 		}
@@ -438,9 +459,15 @@ window.__ModuleLoader__.load({
 			}));
 			const [error, setError] = (0, react.useState)();
 			const [directory, setDirectory] = (0, react.useState)([]);
+			const [groups, setGroups] = (0, react.useState)([]);
 			(0, react.useEffect)(() => {
 				api("/api/ami/aamp/directory", { cache: "no-store" }).then((value) => {
 					setDirectory(value.agents);
+				}).catch(() => {});
+			}, []);
+			(0, react.useEffect)(() => {
+				api("/api/ami/aamp/groups", { cache: "no-store" }).then((value) => {
+					setGroups(value.groups);
 				}).catch(() => {});
 			}, []);
 			const typedRecipients = parseRecipients(draft.to);
@@ -518,6 +545,29 @@ window.__ModuleLoader__.load({
 									children: t("recipientCount")
 								})
 							]
+						}),
+						groups.filter((group) => group.state === "active").length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+							className: AampBody_module_default.label,
+							children: [t("groupRecipient"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+								className: AampBody_module_default.input,
+								value: "",
+								onChange: (event) => {
+									const group = groups.find((item) => item.groupId === event.target.value);
+									if (!group) return;
+									const members = group.members.filter((member) => member.status === "active").map((member) => member.email);
+									setDraft({
+										...draft,
+										to: [.../* @__PURE__ */ new Set([...parseRecipients(draft.to), ...members])].join(", ")
+									});
+								},
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									value: "",
+									children: t("groupRecipientPlaceholder")
+								}), groups.filter((group) => group.state === "active").map((group) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									value: group.groupId,
+									children: group.name
+								}, group.groupId))]
+							})]
 						}),
 						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
 							className: AampBody_module_default.label,
@@ -967,9 +1017,6 @@ window.__ModuleLoader__.load({
 			const [imapHost, setImapHost] = (0, react.useState)("");
 			const [imapPort, setImapPort] = (0, react.useState)("993");
 			const [imapSecure, setImapSecure] = (0, react.useState)(true);
-			const [allowedSenders, setAllowedSenders] = (0, react.useState)([]);
-			const [allowedSender, setAllowedSender] = (0, react.useState)("");
-			const [allowlistBusy, setAllowlistBusy] = (0, react.useState)(false);
 			const [busy, setBusy] = (0, react.useState)(false);
 			const [verification, setVerification] = (0, react.useState)("idle");
 			const [error, setError] = (0, react.useState)();
@@ -993,11 +1040,6 @@ window.__ModuleLoader__.load({
 					setImapHost(next.imapHost);
 					setImapPort(String(next.imapPort));
 					setImapSecure(next.imapSecure);
-					if (next.email.trim()) api("/api/ami/aamp/allowlist", { cache: "no-store" }).then((value) => {
-						if (active) setAllowedSenders(value.senders);
-					}).catch((caught) => {
-						if (active) setError(caught instanceof Error ? caught.message : String(caught));
-					});
 				}).catch((caught) => {
 					if (active) setError(caught instanceof Error ? caught.message : String(caught));
 				});
@@ -1111,36 +1153,6 @@ window.__ModuleLoader__.load({
 					setError(caught instanceof Error ? caught.message : String(caught));
 				} finally {
 					setBusy(false);
-				}
-			};
-			const addSender = async () => {
-				const sender = allowedSender.trim();
-				if (!sender) return;
-				setAllowlistBusy(true);
-				setError(void 0);
-				try {
-					const response = await api("/api/ami/aamp/allowlist", {
-						method: "POST",
-						body: JSON.stringify({ sender })
-					});
-					setAllowedSenders(response.senders);
-					setAllowedSender("");
-				} catch (caught) {
-					setError(caught instanceof Error ? caught.message : String(caught));
-				} finally {
-					setAllowlistBusy(false);
-				}
-			};
-			const removeSender = async (sender) => {
-				setAllowlistBusy(true);
-				setError(void 0);
-				try {
-					const response = await api(`/api/ami/aamp/allowlist/${encodeURIComponent(sender)}`, { method: "DELETE" });
-					setAllowedSenders(response.senders);
-				} catch (caught) {
-					setError(caught instanceof Error ? caught.message : String(caught));
-				} finally {
-					setAllowlistBusy(false);
 				}
 			};
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
@@ -1305,59 +1317,6 @@ window.__ModuleLoader__.load({
 										setWorkspacePath(event.target.value);
 									}
 								})]
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-						className: AampBody_module_default.allowlistPanel,
-						"aria-label": t("allowlistTitle"),
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: AampBody_module_default.panelTitle,
-								children: t("allowlistTitle")
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: AampBody_module_default.allowlistAdd,
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-									className: AampBody_module_default.input,
-									value: allowedSender,
-									placeholder: t("allowlistPlaceholder"),
-									onChange: (event) => {
-										setAllowedSender(event.target.value);
-									},
-									onKeyDown: (event) => {
-										if (event.key === "Enter") {
-											event.preventDefault();
-											addSender();
-										}
-									}
-								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-									size: "sm",
-									type: "button",
-									disabled: allowlistBusy || !allowedSender.trim(),
-									onClick: () => {
-										addSender();
-									},
-									children: t("allowlistAdd")
-								})]
-							}),
-							allowedSenders.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: AampBody_module_default.subtle,
-								children: t("allowlistEmpty")
-							}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: AampBody_module_default.allowlistItems,
-								children: allowedSenders.map((sender) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: AampBody_module_default.allowlistItem,
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: sender }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-										size: "sm",
-										type: "button",
-										disabled: allowlistBusy,
-										onClick: () => {
-											removeSender(sender);
-										},
-										children: t("allowlistRemove")
-									})]
-								}, sender))
 							})
 						]
 					}),
@@ -1987,6 +1946,441 @@ window.__ModuleLoader__.load({
 				})]
 			});
 		}
+		function ContactsPanel({ t }) {
+			const [contacts, setContacts] = (0, react.useState)([]);
+			const [groups, setGroups] = (0, react.useState)([]);
+			const [invites, setInvites] = (0, react.useState)([]);
+			const [contactEmail, setContactEmail] = (0, react.useState)("");
+			const [contactPermission, setContactPermission] = (0, react.useState)("receive");
+			const [groupName, setGroupName] = (0, react.useState)("");
+			const [inviteEmails, setInviteEmails] = (0, react.useState)({});
+			const [expanded, setExpanded] = (0, react.useState)(/* @__PURE__ */ new Set());
+			const [busy, setBusy] = (0, react.useState)(false);
+			const [error, setError] = (0, react.useState)();
+			const [accepting, setAccepting] = (0, react.useState)();
+			const inFlight = (0, react.useRef)(void 0);
+			const load = async (background = false) => {
+				if (background && (inFlight.current || document.hidden)) return;
+				const request = Symbol();
+				inFlight.current = request;
+				try {
+					const [contactResult, groupResult] = await Promise.all([api("/api/ami/aamp/contacts", { cache: "no-store" }).catch(async () => {
+						return { contacts: (await api("/api/ami/aamp/allowlist", { cache: "no-store" })).senders.map((email) => ({
+							email,
+							permission: "execute",
+							createdAt: "",
+							updatedAt: ""
+						})) };
+					}), api("/api/ami/aamp/groups", { cache: "no-store" })]);
+					if (inFlight.current !== request) return;
+					setContacts(contactResult.contacts);
+					setGroups(groupResult.groups);
+					setInvites(groupResult.invites);
+					if (!background) setError(void 0);
+				} catch (caught) {
+					if (!background) setError(caught instanceof Error ? caught.message : String(caught));
+				} finally {
+					if (inFlight.current === request) inFlight.current = void 0;
+				}
+			};
+			(0, react.useEffect)(() => {
+				load();
+			}, []);
+			(0, react.useEffect)(() => {
+				if (busy) return;
+				const refresh = () => {
+					load(true);
+				};
+				const timer = window.setInterval(refresh, 1e3);
+				document.addEventListener("visibilitychange", refresh);
+				return () => {
+					window.clearInterval(timer);
+					document.removeEventListener("visibilitychange", refresh);
+				};
+			}, [busy]);
+			const mutate = async (action) => {
+				setBusy(true);
+				setError(void 0);
+				try {
+					await action();
+					await load();
+				} catch (caught) {
+					setError(caught instanceof Error ? caught.message : String(caught));
+				} finally {
+					setBusy(false);
+				}
+			};
+			const addContact = async () => {
+				if (!contactEmail.trim()) return;
+				await mutate(() => api("/api/ami/aamp/contacts", {
+					method: "POST",
+					body: JSON.stringify({
+						email: contactEmail.trim(),
+						permission: contactPermission
+					})
+				}));
+				setContactEmail("");
+			};
+			const createGroup = async () => {
+				if (!groupName.trim()) return;
+				await mutate(() => api("/api/ami/aamp/groups", {
+					method: "POST",
+					body: JSON.stringify({ name: groupName.trim() })
+				}));
+				setGroupName("");
+			};
+			const runGroupAction = async (path, init) => {
+				await mutate(() => api(path, {
+					method: "POST",
+					...init
+				}));
+			};
+			const pending = invites.filter((invite) => invite.status === "pending");
+			const confirming = groups.filter((group) => group.state === "pending");
+			const visibleGroups = groups.filter((group) => group.state === "active");
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+				className: AampBody_module_default.contactsPage,
+				"aria-label": t("contacts"),
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: AampBody_module_default.composeHeader,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: AampBody_module_default.pageTitle,
+							children: t("contacts")
+						}) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							onClick: () => {
+								load();
+							},
+							children: t("refresh")
+						})]
+					}),
+					error !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: AampBody_module_default.errorNotice,
+						children: error
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						className: AampBody_module_default.contactsSection,
+						"aria-label": t("groupInvites"),
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.panelTitle,
+								children: t("groupInvites")
+							}),
+							!pending.length && !confirming.length && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.groupMeta,
+								children: t("groupInvitesEmpty")
+							}),
+							pending.map((invite) => {
+								const path = `/api/ami/aamp/group-invites/${encodeURIComponent(invite.invitationId)}`;
+								const sending = accepting === invite.invitationId;
+								return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+									className: AampBody_module_default.inviteCard,
+									children: [
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: AampBody_module_default.groupCardHeader,
+											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: invite.name }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+												tone: "warning",
+												children: sending ? t("groupAccepting") : t("groupInvitePending")
+											})]
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: AampBody_module_default.groupMeta,
+											children: [
+												t("groupOwner"),
+												": ",
+												invite.groupOwnerEmail
+											]
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: AampBody_module_default.groupActions,
+											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+												size: "sm",
+												variant: "primary",
+												disabled: busy,
+												onClick: () => {
+													setAccepting(invite.invitationId);
+													runGroupAction(`${path}/accept`).finally(() => setAccepting(void 0));
+												},
+												children: t("groupAccept")
+											}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+												size: "sm",
+												disabled: busy,
+												onClick: () => {
+													runGroupAction(`${path}/decline`);
+												},
+												children: t("groupDecline")
+											})]
+										})
+									]
+								}, invite.invitationId);
+							}),
+							confirming.map((group) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+								className: AampBody_module_default.inviteCard,
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: AampBody_module_default.groupCardHeader,
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: group.name }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+										tone: "neutral",
+										children: t("groupConfirming")
+									})]
+								}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: AampBody_module_default.groupMeta,
+									children: [
+										t("groupOwner"),
+										": ",
+										group.groupOwnerEmail
+									]
+								})]
+							}, group.groupId))
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						className: AampBody_module_default.contactsSection,
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.panelTitle,
+								children: t("contactsList")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: AampBody_module_default.contactAdd,
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+										className: AampBody_module_default.input,
+										value: contactEmail,
+										placeholder: t("contactPlaceholder"),
+										onChange: (event) => {
+											setContactEmail(event.target.value);
+										}
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+										className: AampBody_module_default.input,
+										value: contactPermission,
+										onChange: (event) => {
+											setContactPermission(event.target.value);
+										},
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+											value: "receive",
+											children: t("contactReceive")
+										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+											value: "execute",
+											children: t("contactExecute")
+										})]
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+										size: "sm",
+										disabled: busy || !contactEmail.trim(),
+										onClick: () => {
+											addContact();
+										},
+										children: t("add")
+									})
+								]
+							}),
+							contacts.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.empty,
+								children: t("contactsEmpty")
+							}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.contactList,
+								children: contacts.map((contact) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: AampBody_module_default.contactRow,
+									children: [
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: contact.email }),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+											className: AampBody_module_default.permissionSelect,
+											value: contact.permission,
+											disabled: busy,
+											onChange: (event) => {
+												mutate(() => api(`/api/ami/aamp/contacts/${encodeURIComponent(contact.email)}`, {
+													method: "PUT",
+													body: JSON.stringify({ permission: event.target.value })
+												}));
+											},
+											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+												value: "receive",
+												children: t("contactReceive")
+											}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+												value: "execute",
+												children: t("contactExecute")
+											})]
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+											size: "sm",
+											disabled: busy,
+											onClick: () => {
+												mutate(() => api(`/api/ami/aamp/contacts/${encodeURIComponent(contact.email)}`, { method: "DELETE" }));
+											},
+											children: t("remove")
+										})
+									]
+								}, contact.email))
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						className: AampBody_module_default.contactsSection,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: AampBody_module_default.sectionHeader,
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.panelTitle,
+								children: t("groups")
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: AampBody_module_default.contactAdd,
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+									className: AampBody_module_default.input,
+									value: groupName,
+									placeholder: t("groupNamePlaceholder"),
+									onChange: (event) => {
+										setGroupName(event.target.value);
+									}
+								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									disabled: busy || !groupName.trim(),
+									onClick: () => {
+										createGroup();
+									},
+									children: t("createGroup")
+								})]
+							})]
+						}), visibleGroups.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: AampBody_module_default.empty,
+							children: t("groupsEmpty")
+						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: AampBody_module_default.groupList,
+							children: visibleGroups.map((group) => {
+								const open = expanded.has(group.groupId);
+								return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+									className: AampBody_module_default.groupCard,
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+										className: AampBody_module_default.groupToggle,
+										type: "button",
+										onClick: () => {
+											setExpanded((current) => {
+												const next = new Set(current);
+												if (next.has(group.groupId)) next.delete(group.groupId);
+												else next.add(group.groupId);
+												return next;
+											});
+										},
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: group.name }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+											className: AampBody_module_default.groupMeta,
+											children: [
+												t("groupOwner"),
+												": ",
+												group.groupOwnerEmail
+											]
+										})] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+											tone: group.state === "active" ? "success" : "neutral",
+											children: group.localRole === "owner" ? t("groupOwnerRole") : t("groupMemberRole")
+										})]
+									}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+										className: AampBody_module_default.groupExpanded,
+										children: [
+											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+												className: AampBody_module_default.groupId,
+												children: [
+													t("groupId"),
+													": ",
+													group.groupId
+												]
+											}),
+											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+												className: AampBody_module_default.memberList,
+												children: group.members.map((member) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+													className: AampBody_module_default.memberRow,
+													children: [
+														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: member.email }),
+														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: member.role === "owner" ? t("groupOwnerRole") : t("groupMemberRole") }),
+														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: groupMemberStatusLabel(member.status, t) }),
+														/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+															tone: member.contactPermission === "execute" ? "success" : "neutral",
+															children: member.contactPermission === "execute" ? t("contactExecute") : t("contactReceive")
+														}),
+														group.localRole === "owner" && member.email !== group.groupOwnerEmail && member.status === "active" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+															size: "sm",
+															disabled: busy,
+															onClick: () => {
+																mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/members/${encodeURIComponent(member.email)}`, { method: "DELETE" }));
+															},
+															children: t("remove")
+														})
+													]
+												}, member.email))
+											}),
+											group.localRole === "owner" && group.state === "active" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+												className: AampBody_module_default.contactAdd,
+												children: [
+													/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+														className: AampBody_module_default.input,
+														value: inviteEmails[group.groupId] ?? "",
+														placeholder: t("invitePlaceholder"),
+														onChange: (event) => {
+															setInviteEmails((current) => ({
+																...current,
+																[group.groupId]: event.target.value
+															}));
+														}
+													}),
+													/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+														size: "sm",
+														disabled: busy || !(inviteEmails[group.groupId] ?? "").trim(),
+														onClick: () => {
+															mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/invites`, {
+																method: "POST",
+																body: JSON.stringify({ email: inviteEmails[group.groupId] })
+															})).then(() => {
+																setInviteEmails((current) => ({
+																	...current,
+																	[group.groupId]: ""
+																}));
+															});
+														},
+														children: t("invite")
+													}),
+													/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+														size: "sm",
+														disabled: busy,
+														onClick: () => {
+															runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`);
+														},
+														children: t("groupSync")
+													}),
+													/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+														size: "sm",
+														disabled: busy,
+														onClick: () => {
+															runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/dissolve`);
+														},
+														children: t("groupDissolve")
+													})
+												]
+											}),
+											group.localRole === "member" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+												className: AampBody_module_default.groupActions,
+												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+													size: "sm",
+													disabled: busy,
+													onClick: () => {
+														runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`);
+													},
+													children: t("groupSync")
+												}), group.state === "active" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+													size: "sm",
+													disabled: busy,
+													onClick: () => {
+														runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/leave`);
+													},
+													children: t("groupLeave")
+												})]
+											})
+										]
+									})]
+								}, group.groupId);
+							})
+						})]
+					})
+				]
+			});
+		}
 		function AampBody({ t, openSession }) {
 			const [status, setStatus] = (0, react.useState)();
 			const [tasks, setTasks] = (0, react.useState)([]);
@@ -2281,21 +2675,32 @@ window.__ModuleLoader__.load({
 						className: AampBody_module_default.mailbox,
 						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 							className: AampBody_module_default.workbenchTabs,
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-								className: `${AampBody_module_default.workbenchTab} ${activePage === "workbench" ? AampBody_module_default.workbenchTabActive : ""}`,
-								type: "button",
-								onClick: () => {
-									setActivePage("workbench");
-								},
-								children: t("workbench")
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-								className: `${AampBody_module_default.workbenchTab} ${activePage === "mailbox" ? AampBody_module_default.workbenchTabActive : ""}`,
-								type: "button",
-								onClick: () => {
-									setActivePage("mailbox");
-								},
-								children: t("mailbox")
-							})]
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									className: `${AampBody_module_default.workbenchTab} ${activePage === "workbench" ? AampBody_module_default.workbenchTabActive : ""}`,
+									type: "button",
+									onClick: () => {
+										setActivePage("workbench");
+									},
+									children: t("workbench")
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									className: `${AampBody_module_default.workbenchTab} ${activePage === "mailbox" ? AampBody_module_default.workbenchTabActive : ""}`,
+									type: "button",
+									onClick: () => {
+										setActivePage("mailbox");
+									},
+									children: t("mailbox")
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									className: `${AampBody_module_default.workbenchTab} ${activePage === "contacts" ? AampBody_module_default.workbenchTabActive : ""}`,
+									type: "button",
+									onClick: () => {
+										setActivePage("contacts");
+									},
+									children: t("contacts")
+								})
+							]
 						}), activePage === "workbench" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Workbench, {
 							channels: buildWorkbenchChannels(tasks),
 							tasks,
@@ -2305,7 +2710,7 @@ window.__ModuleLoader__.load({
 								setFolder(channel.folders.includes("inbox") ? "inbox" : "outbox");
 								setSelectedId(channel.channelId);
 							}
-						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Navigation, {
+						}) : activePage === "contacts" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ContactsPanel, { t }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Navigation, {
 							folder,
 							filter,
 							channels,
@@ -2597,6 +3002,40 @@ window.__ModuleLoader__.load({
 			"allowlistAdd": "添加",
 			"allowlistRemove": "移除",
 			"allowlistEmpty": "尚未添加邮箱",
+			"contacts": "联系人",
+			"groupInvites": "群组邀请",
+			"contactsList": "联系人",
+			"contactPlaceholder": "输入邮箱地址",
+			"contactReceive": "仅收件",
+			"contactExecute": "可执行",
+			"contactsEmpty": "尚未添加联系人",
+			"groups": "群组",
+			"groupsEmpty": "尚未创建或加入群组",
+			"groupNamePlaceholder": "输入群组名称",
+			"createGroup": "新建群组",
+			"groupId": "群组 ID",
+			"groupOwner": "群主",
+			"groupInvitesEmpty": "暂无待处理邀请",
+			"groupAccepting": "正在接受…",
+			"groupConfirming": "已接受，等待群主确认",
+			"groupOwnerRole": "群主",
+			"groupMemberRole": "成员",
+			"groupMemberStatus_invited": "待接受",
+			"groupMemberStatus_active": "已加入",
+			"groupMemberStatus_left": "已退出",
+			"groupMemberStatus_removed": "已移除",
+			"groupInvitePending": "待处理邀请",
+			"groupAccept": "接受",
+			"groupDecline": "拒绝",
+			"groupSync": "同步名单",
+			"groupLeave": "退出群组",
+			"groupDissolve": "解散群组",
+			"invitePlaceholder": "输入成员邮箱",
+			"invite": "邀请",
+			"add": "添加",
+			"remove": "移除",
+			"groupRecipient": "选择群组",
+			"groupRecipientPlaceholder": "选择后展开为成员邮箱",
 			"passwordSet": "已配置密码",
 			"passwordUnset": "未配置密码",
 			"workspacePath": "授权工作区",
@@ -2789,6 +3228,40 @@ window.__ModuleLoader__.load({
 			"allowlistAdd": "Add",
 			"allowlistRemove": "Remove",
 			"allowlistEmpty": "No allowed senders",
+			"contacts": "Contacts",
+			"groupInvites": "Group invitations",
+			"contactsList": "Contacts",
+			"contactPlaceholder": "Enter an email address",
+			"contactReceive": "Receive only",
+			"contactExecute": "Can execute",
+			"contactsEmpty": "No contacts yet",
+			"groups": "Groups",
+			"groupsEmpty": "No groups yet",
+			"groupNamePlaceholder": "Enter a group name",
+			"createGroup": "Create group",
+			"groupId": "Group ID",
+			"groupOwner": "Owner",
+			"groupInvitesEmpty": "No pending invitations",
+			"groupAccepting": "Accepting…",
+			"groupConfirming": "Accepted, awaiting owner confirmation",
+			"groupOwnerRole": "Owner",
+			"groupMemberRole": "Member",
+			"groupMemberStatus_invited": "Invited",
+			"groupMemberStatus_active": "Active",
+			"groupMemberStatus_left": "Left",
+			"groupMemberStatus_removed": "Removed",
+			"groupInvitePending": "Pending invitation",
+			"groupAccept": "Accept",
+			"groupDecline": "Decline",
+			"groupSync": "Sync roster",
+			"groupLeave": "Leave group",
+			"groupDissolve": "Dissolve group",
+			"invitePlaceholder": "Enter member email",
+			"invite": "Invite",
+			"add": "Add",
+			"remove": "Remove",
+			"groupRecipient": "Choose group",
+			"groupRecipientPlaceholder": "Expand to member addresses",
 			"passwordSet": "Password configured",
 			"passwordUnset": "Password not configured",
 			"workspacePath": "Authorized workspace",

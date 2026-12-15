@@ -31,6 +31,7 @@ const required = [
   'package/docs/aimi2-operations-guide.md',
   'package/docs/aimi2-third-party-mail-guide.md',
   'package/docs/aimi2-permissions-guide.md',
+  'package/docs/aimi-network-group-protocol.md',
   'package/docs/LICENSE',
   'package/docs/NOTICE.md',
   'package/skills/ami-collaboration/SKILL.md',

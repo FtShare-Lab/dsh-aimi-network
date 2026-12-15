@@ -51,6 +51,11 @@ window.__ModuleLoader__.load({
 			"connection_disconnected": "w_QmIa_connection_disconnected",
 			"connection_error": "w_QmIa_connection_error",
 			"connectionDot": "w_QmIa_connectionDot",
+			"contactAdd": "w_QmIa_contactAdd",
+			"contactList": "w_QmIa_contactList",
+			"contactRow": "w_QmIa_contactRow",
+			"contactsPage": "w_QmIa_contactsPage",
+			"contactsSection": "w_QmIa_contactsSection",
 			"content": "w_QmIa_content",
 			"detail": "w_QmIa_detail",
 			"detailActions": "w_QmIa_detailActions",
@@ -68,12 +73,23 @@ window.__ModuleLoader__.load({
 			"folderItem": "w_QmIa_folderItem",
 			"folderItemActive": "w_QmIa_folderItemActive",
 			"formActions": "w_QmIa_formActions",
+			"groupActions": "w_QmIa_groupActions",
+			"groupCard": "w_QmIa_groupCard",
+			"groupCardHeader": "w_QmIa_groupCardHeader",
+			"groupExpanded": "w_QmIa_groupExpanded",
+			"groupId": "w_QmIa_groupId",
+			"groupList": "w_QmIa_groupList",
+			"groupMeta": "w_QmIa_groupMeta",
+			"groupToggle": "w_QmIa_groupToggle",
 			"input": "w_QmIa_input",
+			"inviteCard": "w_QmIa_inviteCard",
 			"label": "w_QmIa_label",
 			"list": "w_QmIa_list",
 			"mailbox": "w_QmIa_mailbox",
 			"mailboxMain": "w_QmIa_mailboxMain",
 			"mailboxToolbar": "w_QmIa_mailboxToolbar",
+			"memberList": "w_QmIa_memberList",
+			"memberRow": "w_QmIa_memberRow",
 			"message": "w_QmIa_message",
 			"messageArrow": "w_QmIa_messageArrow",
 			"messageBody": "w_QmIa_messageBody",
@@ -102,6 +118,7 @@ window.__ModuleLoader__.load({
 			"observationLabel": "w_QmIa_observationLabel",
 			"pageTitle": "w_QmIa_pageTitle",
 			"panelTitle": "w_QmIa_panelTitle",
+			"permissionSelect": "w_QmIa_permissionSelect",
 			"projectCopy": "w_QmIa_projectCopy",
 			"projectLine": "w_QmIa_projectLine",
 			"projectList": "w_QmIa_projectList",
@@ -129,6 +146,7 @@ window.__ModuleLoader__.load({
 			"scheduleList": "w_QmIa_scheduleList",
 			"schedulePanel": "w_QmIa_schedulePanel",
 			"searchInput": "w_QmIa_searchInput",
+			"sectionHeader": "w_QmIa_sectionHeader",
 			"sessionCell": "w_QmIa_sessionCell",
 			"settingsActions": "w_QmIa_settingsActions",
 			"settingsAdvanced": "w_QmIa_settingsAdvanced",
@@ -379,6 +397,9 @@ window.__ModuleLoader__.load({
 		function statusLabel(status, t) {
 			return status === "unconfigured" ? "" : t(status);
 		}
+		function groupMemberStatusLabel(status, t) {
+			return t(`groupMemberStatus_${status}`);
+		}
 		function capabilityLabel(value, t) {
 			return value ? t("available") : t("unavailable");
 		}
@@ -431,9 +452,15 @@ window.__ModuleLoader__.load({
 			}));
 			const [error, setError] = (0, react.useState)();
 			const [directory, setDirectory] = (0, react.useState)([]);
+			const [groups, setGroups] = (0, react.useState)([]);
 			(0, react.useEffect)(() => {
 				api("/api/ami/aamp/directory", { cache: "no-store" }).then((value) => {
 					setDirectory(value.agents);
+				}).catch(() => {});
+			}, []);
+			(0, react.useEffect)(() => {
+				api("/api/ami/aamp/groups", { cache: "no-store" }).then((value) => {
+					setGroups(value.groups);
 				}).catch(() => {});
 			}, []);
 			const typedRecipients = parseRecipients(draft.to);
@@ -511,6 +538,29 @@ window.__ModuleLoader__.load({
 									children: t("recipientCount")
 								})
 							]
+						}),
+						groups.filter((group) => group.state === "active").length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+							className: AampBody_module_default.label,
+							children: [t("groupRecipient"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+								className: AampBody_module_default.input,
+								value: "",
+								onChange: (event) => {
+									const group = groups.find((item) => item.groupId === event.target.value);
+									if (!group) return;
+									const members = group.members.filter((member) => member.status === "active").map((member) => member.email);
+									setDraft({
+										...draft,
+										to: [.../* @__PURE__ */ new Set([...parseRecipients(draft.to), ...members])].join(", ")
+									});
+								},
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									value: "",
+									children: t("groupRecipientPlaceholder")
+								}), groups.filter((group) => group.state === "active").map((group) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									value: group.groupId,
+									children: group.name
+								}, group.groupId))]
+							})]
 						}),
 						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
 							className: AampBody_module_default.label,
@@ -960,9 +1010,6 @@ window.__ModuleLoader__.load({
 			const [imapHost, setImapHost] = (0, react.useState)("");
 			const [imapPort, setImapPort] = (0, react.useState)("993");
 			const [imapSecure, setImapSecure] = (0, react.useState)(true);
-			const [allowedSenders, setAllowedSenders] = (0, react.useState)([]);
-			const [allowedSender, setAllowedSender] = (0, react.useState)("");
-			const [allowlistBusy, setAllowlistBusy] = (0, react.useState)(false);
 			const [busy, setBusy] = (0, react.useState)(false);
 			const [verification, setVerification] = (0, react.useState)("idle");
 			const [error, setError] = (0, react.useState)();
@@ -986,11 +1033,6 @@ window.__ModuleLoader__.load({
 					setImapHost(next.imapHost);
 					setImapPort(String(next.imapPort));
 					setImapSecure(next.imapSecure);
-					if (next.email.trim()) api("/api/ami/aamp/allowlist", { cache: "no-store" }).then((value) => {
-						if (active) setAllowedSenders(value.senders);
-					}).catch((caught) => {
-						if (active) setError(caught instanceof Error ? caught.message : String(caught));
-					});
 				}).catch((caught) => {
 					if (active) setError(caught instanceof Error ? caught.message : String(caught));
 				});
@@ -1104,36 +1146,6 @@ window.__ModuleLoader__.load({
 					setError(caught instanceof Error ? caught.message : String(caught));
 				} finally {
 					setBusy(false);
-				}
-			};
-			const addSender = async () => {
-				const sender = allowedSender.trim();
-				if (!sender) return;
-				setAllowlistBusy(true);
-				setError(void 0);
-				try {
-					const response = await api("/api/ami/aamp/allowlist", {
-						method: "POST",
-						body: JSON.stringify({ sender })
-					});
-					setAllowedSenders(response.senders);
-					setAllowedSender("");
-				} catch (caught) {
-					setError(caught instanceof Error ? caught.message : String(caught));
-				} finally {
-					setAllowlistBusy(false);
-				}
-			};
-			const removeSender = async (sender) => {
-				setAllowlistBusy(true);
-				setError(void 0);
-				try {
-					const response = await api(`/api/ami/aamp/allowlist/${encodeURIComponent(sender)}`, { method: "DELETE" });
-					setAllowedSenders(response.senders);
-				} catch (caught) {
-					setError(caught instanceof Error ? caught.message : String(caught));
-				} finally {
-					setAllowlistBusy(false);
 				}
 			};
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
@@ -1298,59 +1310,6 @@ window.__ModuleLoader__.load({
 										setWorkspacePath(event.target.value);
 									}
 								})]
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-						className: AampBody_module_default.allowlistPanel,
-						"aria-label": t("allowlistTitle"),
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: AampBody_module_default.panelTitle,
-								children: t("allowlistTitle")
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: AampBody_module_default.allowlistAdd,
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-									className: AampBody_module_default.input,
-									value: allowedSender,
-									placeholder: t("allowlistPlaceholder"),
-									onChange: (event) => {
-										setAllowedSender(event.target.value);
-									},
-									onKeyDown: (event) => {
-										if (event.key === "Enter") {
-											event.preventDefault();
-											addSender();
-										}
-									}
-								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-									size: "sm",
-									type: "button",
-									disabled: allowlistBusy || !allowedSender.trim(),
-									onClick: () => {
-										addSender();
-									},
-									children: t("allowlistAdd")
-								})]
-							}),
-							allowedSenders.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: AampBody_module_default.subtle,
-								children: t("allowlistEmpty")
-							}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: AampBody_module_default.allowlistItems,
-								children: allowedSenders.map((sender) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: AampBody_module_default.allowlistItem,
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: sender }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-										size: "sm",
-										type: "button",
-										disabled: allowlistBusy,
-										onClick: () => {
-											removeSender(sender);
-										},
-										children: t("allowlistRemove")
-									})]
-								}, sender))
 							})
 						]
 					}),
@@ -1980,6 +1939,441 @@ window.__ModuleLoader__.load({
 				})]
 			});
 		}
+		function ContactsPanel({ t }) {
+			const [contacts, setContacts] = (0, react.useState)([]);
+			const [groups, setGroups] = (0, react.useState)([]);
+			const [invites, setInvites] = (0, react.useState)([]);
+			const [contactEmail, setContactEmail] = (0, react.useState)("");
+			const [contactPermission, setContactPermission] = (0, react.useState)("receive");
+			const [groupName, setGroupName] = (0, react.useState)("");
+			const [inviteEmails, setInviteEmails] = (0, react.useState)({});
+			const [expanded, setExpanded] = (0, react.useState)(/* @__PURE__ */ new Set());
+			const [busy, setBusy] = (0, react.useState)(false);
+			const [error, setError] = (0, react.useState)();
+			const [accepting, setAccepting] = (0, react.useState)();
+			const inFlight = (0, react.useRef)(void 0);
+			const load = async (background = false) => {
+				if (background && (inFlight.current || document.hidden)) return;
+				const request = Symbol();
+				inFlight.current = request;
+				try {
+					const [contactResult, groupResult] = await Promise.all([api("/api/ami/aamp/contacts", { cache: "no-store" }).catch(async () => {
+						return { contacts: (await api("/api/ami/aamp/allowlist", { cache: "no-store" })).senders.map((email) => ({
+							email,
+							permission: "execute",
+							createdAt: "",
+							updatedAt: ""
+						})) };
+					}), api("/api/ami/aamp/groups", { cache: "no-store" })]);
+					if (inFlight.current !== request) return;
+					setContacts(contactResult.contacts);
+					setGroups(groupResult.groups);
+					setInvites(groupResult.invites);
+					if (!background) setError(void 0);
+				} catch (caught) {
+					if (!background) setError(caught instanceof Error ? caught.message : String(caught));
+				} finally {
+					if (inFlight.current === request) inFlight.current = void 0;
+				}
+			};
+			(0, react.useEffect)(() => {
+				load();
+			}, []);
+			(0, react.useEffect)(() => {
+				if (busy) return;
+				const refresh = () => {
+					load(true);
+				};
+				const timer = window.setInterval(refresh, 1e3);
+				document.addEventListener("visibilitychange", refresh);
+				return () => {
+					window.clearInterval(timer);
+					document.removeEventListener("visibilitychange", refresh);
+				};
+			}, [busy]);
+			const mutate = async (action) => {
+				setBusy(true);
+				setError(void 0);
+				try {
+					await action();
+					await load();
+				} catch (caught) {
+					setError(caught instanceof Error ? caught.message : String(caught));
+				} finally {
+					setBusy(false);
+				}
+			};
+			const addContact = async () => {
+				if (!contactEmail.trim()) return;
+				await mutate(() => api("/api/ami/aamp/contacts", {
+					method: "POST",
+					body: JSON.stringify({
+						email: contactEmail.trim(),
+						permission: contactPermission
+					})
+				}));
+				setContactEmail("");
+			};
+			const createGroup = async () => {
+				if (!groupName.trim()) return;
+				await mutate(() => api("/api/ami/aamp/groups", {
+					method: "POST",
+					body: JSON.stringify({ name: groupName.trim() })
+				}));
+				setGroupName("");
+			};
+			const runGroupAction = async (path, init) => {
+				await mutate(() => api(path, {
+					method: "POST",
+					...init
+				}));
+			};
+			const pending = invites.filter((invite) => invite.status === "pending");
+			const confirming = groups.filter((group) => group.state === "pending");
+			const visibleGroups = groups.filter((group) => group.state === "active");
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+				className: AampBody_module_default.contactsPage,
+				"aria-label": t("contacts"),
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: AampBody_module_default.composeHeader,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: AampBody_module_default.pageTitle,
+							children: t("contacts")
+						}) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							onClick: () => {
+								load();
+							},
+							children: t("refresh")
+						})]
+					}),
+					error !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: AampBody_module_default.errorNotice,
+						children: error
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						className: AampBody_module_default.contactsSection,
+						"aria-label": t("groupInvites"),
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.panelTitle,
+								children: t("groupInvites")
+							}),
+							!pending.length && !confirming.length && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.groupMeta,
+								children: t("groupInvitesEmpty")
+							}),
+							pending.map((invite) => {
+								const path = `/api/ami/aamp/group-invites/${encodeURIComponent(invite.invitationId)}`;
+								const sending = accepting === invite.invitationId;
+								return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+									className: AampBody_module_default.inviteCard,
+									children: [
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: AampBody_module_default.groupCardHeader,
+											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: invite.name }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+												tone: "warning",
+												children: sending ? t("groupAccepting") : t("groupInvitePending")
+											})]
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: AampBody_module_default.groupMeta,
+											children: [
+												t("groupOwner"),
+												": ",
+												invite.groupOwnerEmail
+											]
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: AampBody_module_default.groupActions,
+											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+												size: "sm",
+												variant: "primary",
+												disabled: busy,
+												onClick: () => {
+													setAccepting(invite.invitationId);
+													runGroupAction(`${path}/accept`).finally(() => setAccepting(void 0));
+												},
+												children: t("groupAccept")
+											}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+												size: "sm",
+												disabled: busy,
+												onClick: () => {
+													runGroupAction(`${path}/decline`);
+												},
+												children: t("groupDecline")
+											})]
+										})
+									]
+								}, invite.invitationId);
+							}),
+							confirming.map((group) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+								className: AampBody_module_default.inviteCard,
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: AampBody_module_default.groupCardHeader,
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: group.name }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+										tone: "neutral",
+										children: t("groupConfirming")
+									})]
+								}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: AampBody_module_default.groupMeta,
+									children: [
+										t("groupOwner"),
+										": ",
+										group.groupOwnerEmail
+									]
+								})]
+							}, group.groupId))
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						className: AampBody_module_default.contactsSection,
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.panelTitle,
+								children: t("contactsList")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: AampBody_module_default.contactAdd,
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+										className: AampBody_module_default.input,
+										value: contactEmail,
+										placeholder: t("contactPlaceholder"),
+										onChange: (event) => {
+											setContactEmail(event.target.value);
+										}
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+										className: AampBody_module_default.input,
+										value: contactPermission,
+										onChange: (event) => {
+											setContactPermission(event.target.value);
+										},
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+											value: "receive",
+											children: t("contactReceive")
+										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+											value: "execute",
+											children: t("contactExecute")
+										})]
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+										size: "sm",
+										disabled: busy || !contactEmail.trim(),
+										onClick: () => {
+											addContact();
+										},
+										children: t("add")
+									})
+								]
+							}),
+							contacts.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.empty,
+								children: t("contactsEmpty")
+							}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.contactList,
+								children: contacts.map((contact) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: AampBody_module_default.contactRow,
+									children: [
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: contact.email }),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+											className: AampBody_module_default.permissionSelect,
+											value: contact.permission,
+											disabled: busy,
+											onChange: (event) => {
+												mutate(() => api(`/api/ami/aamp/contacts/${encodeURIComponent(contact.email)}`, {
+													method: "PUT",
+													body: JSON.stringify({ permission: event.target.value })
+												}));
+											},
+											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+												value: "receive",
+												children: t("contactReceive")
+											}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+												value: "execute",
+												children: t("contactExecute")
+											})]
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+											size: "sm",
+											disabled: busy,
+											onClick: () => {
+												mutate(() => api(`/api/ami/aamp/contacts/${encodeURIComponent(contact.email)}`, { method: "DELETE" }));
+											},
+											children: t("remove")
+										})
+									]
+								}, contact.email))
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						className: AampBody_module_default.contactsSection,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: AampBody_module_default.sectionHeader,
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.panelTitle,
+								children: t("groups")
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: AampBody_module_default.contactAdd,
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+									className: AampBody_module_default.input,
+									value: groupName,
+									placeholder: t("groupNamePlaceholder"),
+									onChange: (event) => {
+										setGroupName(event.target.value);
+									}
+								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									disabled: busy || !groupName.trim(),
+									onClick: () => {
+										createGroup();
+									},
+									children: t("createGroup")
+								})]
+							})]
+						}), visibleGroups.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: AampBody_module_default.empty,
+							children: t("groupsEmpty")
+						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: AampBody_module_default.groupList,
+							children: visibleGroups.map((group) => {
+								const open = expanded.has(group.groupId);
+								return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+									className: AampBody_module_default.groupCard,
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+										className: AampBody_module_default.groupToggle,
+										type: "button",
+										onClick: () => {
+											setExpanded((current) => {
+												const next = new Set(current);
+												if (next.has(group.groupId)) next.delete(group.groupId);
+												else next.add(group.groupId);
+												return next;
+											});
+										},
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: group.name }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+											className: AampBody_module_default.groupMeta,
+											children: [
+												t("groupOwner"),
+												": ",
+												group.groupOwnerEmail
+											]
+										})] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+											tone: group.state === "active" ? "success" : "neutral",
+											children: group.localRole === "owner" ? t("groupOwnerRole") : t("groupMemberRole")
+										})]
+									}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+										className: AampBody_module_default.groupExpanded,
+										children: [
+											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+												className: AampBody_module_default.groupId,
+												children: [
+													t("groupId"),
+													": ",
+													group.groupId
+												]
+											}),
+											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+												className: AampBody_module_default.memberList,
+												children: group.members.map((member) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+													className: AampBody_module_default.memberRow,
+													children: [
+														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: member.email }),
+														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: member.role === "owner" ? t("groupOwnerRole") : t("groupMemberRole") }),
+														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: groupMemberStatusLabel(member.status, t) }),
+														/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+															tone: member.contactPermission === "execute" ? "success" : "neutral",
+															children: member.contactPermission === "execute" ? t("contactExecute") : t("contactReceive")
+														}),
+														group.localRole === "owner" && member.email !== group.groupOwnerEmail && member.status === "active" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+															size: "sm",
+															disabled: busy,
+															onClick: () => {
+																mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/members/${encodeURIComponent(member.email)}`, { method: "DELETE" }));
+															},
+															children: t("remove")
+														})
+													]
+												}, member.email))
+											}),
+											group.localRole === "owner" && group.state === "active" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+												className: AampBody_module_default.contactAdd,
+												children: [
+													/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+														className: AampBody_module_default.input,
+														value: inviteEmails[group.groupId] ?? "",
+														placeholder: t("invitePlaceholder"),
+														onChange: (event) => {
+															setInviteEmails((current) => ({
+																...current,
+																[group.groupId]: event.target.value
+															}));
+														}
+													}),
+													/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+														size: "sm",
+														disabled: busy || !(inviteEmails[group.groupId] ?? "").trim(),
+														onClick: () => {
+															mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/invites`, {
+																method: "POST",
+																body: JSON.stringify({ email: inviteEmails[group.groupId] })
+															})).then(() => {
+																setInviteEmails((current) => ({
+																	...current,
+																	[group.groupId]: ""
+																}));
+															});
+														},
+														children: t("invite")
+													}),
+													/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+														size: "sm",
+														disabled: busy,
+														onClick: () => {
+															runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`);
+														},
+														children: t("groupSync")
+													}),
+													/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+														size: "sm",
+														disabled: busy,
+														onClick: () => {
+															runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/dissolve`);
+														},
+														children: t("groupDissolve")
+													})
+												]
+											}),
+											group.localRole === "member" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+												className: AampBody_module_default.groupActions,
+												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+													size: "sm",
+													disabled: busy,
+													onClick: () => {
+														runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`);
+													},
+													children: t("groupSync")
+												}), group.state === "active" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+													size: "sm",
+													disabled: busy,
+													onClick: () => {
+														runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/leave`);
+													},
+													children: t("groupLeave")
+												})]
+											})
+										]
+									})]
+								}, group.groupId);
+							})
+						})]
+					})
+				]
+			});
+		}
 		function AampBody({ t, openSession }) {
 			const [status, setStatus] = (0, react.useState)();
 			const [tasks, setTasks] = (0, react.useState)([]);
@@ -2274,21 +2668,32 @@ window.__ModuleLoader__.load({
 						className: AampBody_module_default.mailbox,
 						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 							className: AampBody_module_default.workbenchTabs,
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-								className: `${AampBody_module_default.workbenchTab} ${activePage === "workbench" ? AampBody_module_default.workbenchTabActive : ""}`,
-								type: "button",
-								onClick: () => {
-									setActivePage("workbench");
-								},
-								children: t("workbench")
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-								className: `${AampBody_module_default.workbenchTab} ${activePage === "mailbox" ? AampBody_module_default.workbenchTabActive : ""}`,
-								type: "button",
-								onClick: () => {
-									setActivePage("mailbox");
-								},
-								children: t("mailbox")
-							})]
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									className: `${AampBody_module_default.workbenchTab} ${activePage === "workbench" ? AampBody_module_default.workbenchTabActive : ""}`,
+									type: "button",
+									onClick: () => {
+										setActivePage("workbench");
+									},
+									children: t("workbench")
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									className: `${AampBody_module_default.workbenchTab} ${activePage === "mailbox" ? AampBody_module_default.workbenchTabActive : ""}`,
+									type: "button",
+									onClick: () => {
+										setActivePage("mailbox");
+									},
+									children: t("mailbox")
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									className: `${AampBody_module_default.workbenchTab} ${activePage === "contacts" ? AampBody_module_default.workbenchTabActive : ""}`,
+									type: "button",
+									onClick: () => {
+										setActivePage("contacts");
+									},
+									children: t("contacts")
+								})
+							]
 						}), activePage === "workbench" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Workbench, {
 							channels: buildWorkbenchChannels(tasks),
 							tasks,
@@ -2298,7 +2703,7 @@ window.__ModuleLoader__.load({
 								setFolder(channel.folders.includes("inbox") ? "inbox" : "outbox");
 								setSelectedId(channel.channelId);
 							}
-						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Navigation, {
+						}) : activePage === "contacts" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ContactsPanel, { t }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Navigation, {
 							folder,
 							filter,
 							channels,
@@ -2590,6 +2995,40 @@ window.__ModuleLoader__.load({
 			"allowlistAdd": "添加",
 			"allowlistRemove": "移除",
 			"allowlistEmpty": "尚未添加邮箱",
+			"contacts": "联系人",
+			"groupInvites": "群组邀请",
+			"contactsList": "联系人",
+			"contactPlaceholder": "输入邮箱地址",
+			"contactReceive": "仅收件",
+			"contactExecute": "可执行",
+			"contactsEmpty": "尚未添加联系人",
+			"groups": "群组",
+			"groupsEmpty": "尚未创建或加入群组",
+			"groupNamePlaceholder": "输入群组名称",
+			"createGroup": "新建群组",
+			"groupId": "群组 ID",
+			"groupOwner": "群主",
+			"groupInvitesEmpty": "暂无待处理邀请",
+			"groupAccepting": "正在接受…",
+			"groupConfirming": "已接受，等待群主确认",
+			"groupOwnerRole": "群主",
+			"groupMemberRole": "成员",
+			"groupMemberStatus_invited": "待接受",
+			"groupMemberStatus_active": "已加入",
+			"groupMemberStatus_left": "已退出",
+			"groupMemberStatus_removed": "已移除",
+			"groupInvitePending": "待处理邀请",
+			"groupAccept": "接受",
+			"groupDecline": "拒绝",
+			"groupSync": "同步名单",
+			"groupLeave": "退出群组",
+			"groupDissolve": "解散群组",
+			"invitePlaceholder": "输入成员邮箱",
+			"invite": "邀请",
+			"add": "添加",
+			"remove": "移除",
+			"groupRecipient": "选择群组",
+			"groupRecipientPlaceholder": "选择后展开为成员邮箱",
 			"passwordSet": "已配置密码",
 			"passwordUnset": "未配置密码",
 			"workspacePath": "授权工作区",
@@ -2782,6 +3221,40 @@ window.__ModuleLoader__.load({
 			"allowlistAdd": "Add",
 			"allowlistRemove": "Remove",
 			"allowlistEmpty": "No allowed senders",
+			"contacts": "Contacts",
+			"groupInvites": "Group invitations",
+			"contactsList": "Contacts",
+			"contactPlaceholder": "Enter an email address",
+			"contactReceive": "Receive only",
+			"contactExecute": "Can execute",
+			"contactsEmpty": "No contacts yet",
+			"groups": "Groups",
+			"groupsEmpty": "No groups yet",
+			"groupNamePlaceholder": "Enter a group name",
+			"createGroup": "Create group",
+			"groupId": "Group ID",
+			"groupOwner": "Owner",
+			"groupInvitesEmpty": "No pending invitations",
+			"groupAccepting": "Accepting…",
+			"groupConfirming": "Accepted, awaiting owner confirmation",
+			"groupOwnerRole": "Owner",
+			"groupMemberRole": "Member",
+			"groupMemberStatus_invited": "Invited",
+			"groupMemberStatus_active": "Active",
+			"groupMemberStatus_left": "Left",
+			"groupMemberStatus_removed": "Removed",
+			"groupInvitePending": "Pending invitation",
+			"groupAccept": "Accept",
+			"groupDecline": "Decline",
+			"groupSync": "Sync roster",
+			"groupLeave": "Leave group",
+			"groupDissolve": "Dissolve group",
+			"invitePlaceholder": "Enter member email",
+			"invite": "Invite",
+			"add": "Add",
+			"remove": "Remove",
+			"groupRecipient": "Choose group",
+			"groupRecipientPlaceholder": "Expand to member addresses",
 			"passwordSet": "Password configured",
 			"passwordUnset": "Password not configured",
 			"workspacePath": "Authorized workspace",

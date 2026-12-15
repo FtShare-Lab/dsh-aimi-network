@@ -19,6 +19,7 @@ import {
   type TaskHelp,
   type TaskResult,
 } from 'aamp-sdk'
+import { parseGroupMail, type GroupMailMessage } from './group-protocol.ts'
 
 export type MailboxAuth =
   | { mode: 'password'; value: string }
@@ -41,6 +42,7 @@ export interface ImapClientOptions {
 
 type MailEvent = keyof AampClientEvents
 type MailListener<K extends MailEvent> = AampClientEvents[K]
+type GroupMailListener = (message: GroupMailMessage) => void | Promise<void>
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
@@ -95,6 +97,8 @@ export class ImapAampClient {
   private connecting: Promise<void> | undefined
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private pollInFlight = false
+  private groupRefresh?: Promise<void>
+  private readonly pendingGroups = new Set<Promise<void>>()
   private readonly mailboxCursors = new Map<string, { validity: string; lastUid: number; backlog: Set<number>; retry: Set<number> }>()
   private readonly pendingMessages = new Map<string, Promise<void>>()
   private reconcileQueue: Promise<unknown> = Promise.resolve()
@@ -102,6 +106,7 @@ export class ImapAampClient {
   private readonly seenMessageIds = new Set<string>()
   private readonly blobs = new Map<string, Buffer>()
   private readonly listeners = new Map<string, Set<(...args: never[]) => void>>()
+  private readonly groupListeners = new Set<GroupMailListener>()
 
   /** The adapter uses this narrow seam for its validated ACK path. */
   readonly smtpSender = { sendAck: (input: { to: string; taskId: string; inReplyTo?: string }) => this.sendAck(input) }
@@ -114,6 +119,11 @@ export class ImapAampClient {
     const entries = this.listeners.get(event) ?? new Set()
     entries.add(listener as (...args: never[]) => void)
     this.listeners.set(event, entries)
+    return this
+  }
+
+  onGroupMessage(listener: GroupMailListener): this {
+    this.groupListeners.add(listener)
     return this
   }
 
@@ -160,6 +170,15 @@ export class ImapAampClient {
     } finally {
       transport.close()
     }
+  }
+
+  async sendRawMail(input: {
+    to: string
+    subject: string
+    text: string
+    headers: Record<string, string>
+  }): Promise<string> {
+    return this.sendMail(input)
   }
 
   async sendTask(options: SendTaskOptions): Promise<{ taskId: string; messageId: string }> {
@@ -232,6 +251,12 @@ export class ImapAampClient {
       client.on('error', error => {
         this.emit('error', error instanceof Error ? error : new Error(String(error)))
       })
+      client.on('exists', ({ count, prevCount }) => {
+        if (this.imap !== client || !this.running || this.pollInFlight || count <= prevCount) return
+        clearTimeout(this.pollTimer)
+        this.pollTimer = undefined
+        this.armPoll(0)
+      })
       await client.connect()
       this.imap = client
       this.connected = true
@@ -244,9 +269,14 @@ export class ImapAampClient {
     return this.connecting
   }
 
-  async connect(): Promise<void> {
-    this.running = true
+  async connect({ initialScan = true } = {}): Promise<void> {
     await this.connectImap()
+    if (initialScan) this.startPolling()
+  }
+
+  startPolling(): void {
+    if (!this.imap?.usable) return
+    this.running = true
     this.armPoll(0)
   }
 
@@ -326,13 +356,19 @@ export class ImapAampClient {
     }
   }
 
-  reconcileRecentEmails(limit = 50, opts?: { includeHistorical?: boolean }): Promise<number> {
+  reconcileRecentEmails(limit = 50, opts?: { includeHistorical?: boolean; newOnly?: boolean }): Promise<number> {
     const pending = this.reconcileQueue.catch(() => {}).then(() => this.scanMailboxes(limit, opts))
     this.reconcileQueue = pending
     return pending
   }
 
-  private async scanMailboxes(limit: number, opts?: { includeHistorical?: boolean }): Promise<number> {
+  refreshGroups(): Promise<void> {
+    return this.groupRefresh ??= this.reconcileRecentEmails(50, { newOnly: true }).then(async () => {
+      await Promise.all(this.pendingGroups)
+    }).finally(() => { this.groupRefresh = undefined })
+  }
+
+  private async scanMailboxes(limit: number, opts?: { includeHistorical?: boolean; newOnly?: boolean }): Promise<number> {
     await this.connectImap()
     const client = this.imap
     if (!client) throw new Error('IMAP connection is unavailable')
@@ -347,7 +383,9 @@ export class ImapAampClient {
     }
     let count = 0
     const failures: Error[] = []
-    for (const path of paths) {
+    // Leave INBOX selected between scans so IMAP IDLE wakes us for new invitations.
+    const order = opts?.includeHistorical ? paths : [...paths].reverse()
+    for (const path of order) {
       try {
         const lock = await client.getMailboxLock(path, { readOnly: true })
         try {
@@ -358,22 +396,26 @@ export class ImapAampClient {
             this.mailboxCursors.set(path, cursor)
           }
           const current = cursor
-          const uids = await client.search({ all: true }, { uid: true })
+          const previousUid = current.lastUid
+          const incremental = !opts?.includeHistorical && previousUid > 0 && (opts?.newOnly || (!current.retry.size && !current.backlog.size))
+          const uids = await client.search(incremental ? { uid: `${current.lastUid + 1}:*` } : { all: true }, { uid: true })
           const available = uids || []
-          const existing = new Set(available)
-          for (const uid of current.retry) if (!existing.has(uid)) current.retry.delete(uid)
-          for (const uid of current.backlog) if (!existing.has(uid)) current.backlog.delete(uid)
+          if (!incremental) {
+            const existing = new Set(available)
+            for (const uid of current.retry) if (!existing.has(uid)) current.retry.delete(uid)
+            for (const uid of current.backlog) if (!existing.has(uid)) current.backlog.delete(uid)
+          }
           for (const uid of available) {
             if (opts?.includeHistorical || uid > current.lastUid) current.backlog.add(uid)
           }
           for (const uid of available) current.lastUid = Math.max(current.lastUid, uid)
           // Retain the entire backlog, but give new mail priority over old mail.
           const batch = [...current.backlog].sort((a, b) => b - a).slice(0, Math.max(1, limit))
-          const list = [...new Set([...current.retry, ...batch])]
+          const list = opts?.newOnly && previousUid > 0 ? batch.filter(uid => uid > previousUid) : [...new Set([...current.retry, ...batch])]
           if (list.length === 0) continue
           // Ordinary mail may have large attachments. Inspect headers in one
           // request before downloading complete AAMP messages.
-          const headers = await client.fetchAll(list, { uid: true, headers: ['X-AAMP-Intent', 'X-AAMP-TaskId'] }, { uid: true })
+          const headers = await client.fetchAll(list, { uid: true, headers: ['X-AAMP-Intent', 'X-AAMP-TaskId', 'X-Ami-Protocol'] }, { uid: true })
           const byUid = new Map(headers.map(message => [message.uid, message]))
           for (const uid of list) {
             const retry = (error: unknown) => {
@@ -384,7 +426,9 @@ export class ImapAampClient {
               const headerMessage = byUid.get(uid)
               if (!headerMessage?.headers) { current.retry.add(uid); continue }
               const headerText = headerMessage.headers.toString('utf8')
-              if (!/^x-aamp-intent:/im.test(headerText) || !/^x-aamp-taskid:/im.test(headerText)) {
+              const isAamp = /^x-aamp-intent:/im.test(headerText) && /^x-aamp-taskid:/im.test(headerText)
+              const isGroup = /^x-ami-protocol:\s*group\.v1/im.test(headerText)
+              if (!isAamp && !isGroup) {
                 current.backlog.delete(uid)
                 current.retry.delete(uid)
                 count += 1
@@ -393,7 +437,8 @@ export class ImapAampClient {
               const message = await client.fetchOne(uid, { uid: true, source: true, internalDate: true }, { uid: true })
               if (!message || !message.source) { current.retry.add(uid); continue }
               current.retry.delete(uid)
-              await this.processRawMessage(message, JSON.stringify([path, validity]), retry)
+              if (isGroup) await this.processGroupRawMessage(message, JSON.stringify([path, validity]), retry)
+              else await this.processRawMessage(message, JSON.stringify([path, validity]), retry)
               current.backlog.delete(uid)
               count += 1
             } catch (error) {
@@ -446,6 +491,35 @@ export class ImapAampClient {
     const pending = this.emitMessage(result).then(() => {
       this.seenMessageIds.add(messageId)
     }).finally(() => { this.pendingMessages.delete(messageId) })
+    this.pendingMessages.set(messageId, pending)
+    void pending.catch(retry)
+  }
+
+  private async processGroupRawMessage(message: FetchMessageObject, scope: string, retry: (error: unknown) => void): Promise<void> {
+    const parsed = await simpleParser(message.source as Buffer)
+    const headers = headerMap(parsed)
+    const messageId = headers['message-id']?.trim() || `<imap-${Buffer.from(scope).toString('base64url')}-${message.uid}@local>`
+    if (this.seenMessageIds.has(messageId)) return
+    const active = this.pendingMessages.get(messageId)
+    if (active) { void active.catch(retry); return }
+    const envelope = parseGroupMail({ bodyText: parsed.text ?? '', headers })
+    if (!envelope) return
+    const messageData: GroupMailMessage = {
+      messageId,
+      from: firstAddress(parsed.from),
+      to: this.options.email,
+      subject: parsed.subject ?? headers.subject ?? '',
+      bodyText: parsed.text ?? '',
+      headers,
+      receivedAt: receivedAt(message),
+    }
+    const pending = Promise.all([...this.groupListeners].map(listener => listener(messageData))).then(() => {
+      this.seenMessageIds.add(messageId)
+    }).finally(() => {
+      this.pendingMessages.delete(messageId)
+      this.pendingGroups.delete(pending)
+    })
+    this.pendingGroups.add(pending)
     this.pendingMessages.set(messageId, pending)
     void pending.catch(retry)
   }

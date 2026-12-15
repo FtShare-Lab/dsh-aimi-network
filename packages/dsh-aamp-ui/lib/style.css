@@ -1328,6 +1328,136 @@
   display: grid;
 }
 
+.w_QmIa_contactsPage {
+  flex: 1;
+  align-content: start;
+  gap: 18px;
+  min-height: 0;
+  padding: 24px 22px;
+  display: grid;
+  overflow: auto;
+}
+
+.w_QmIa_contactsSection {
+  border: 1px solid var(--dsw-alias-divider-default);
+  background: var(--dsw-alias-bg-layer-2);
+  border-radius: 11px;
+  gap: 12px;
+  padding: 16px;
+  display: grid;
+}
+
+.w_QmIa_sectionHeader, .w_QmIa_groupCardHeader, .w_QmIa_groupToggle {
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  display: flex;
+}
+
+.w_QmIa_contactAdd {
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  display: flex;
+}
+
+.w_QmIa_contactAdd .w_QmIa_input {
+  flex: 1;
+  min-width: 0;
+}
+
+.w_QmIa_contactList, .w_QmIa_groupList {
+  gap: 8px;
+  display: grid;
+}
+
+.w_QmIa_contactRow, .w_QmIa_memberRow {
+  border: 1px solid var(--dsw-alias-divider-default);
+  background: var(--dsw-alias-bg-layer-1);
+  border-radius: 8px;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 10px;
+  display: flex;
+}
+
+.w_QmIa_contactRow > span, .w_QmIa_memberRow > span:first-child {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.w_QmIa_permissionSelect {
+  border: 1px solid var(--dsw-alias-divider-default);
+  width: 110px;
+  color: inherit;
+  background: var(--dsw-alias-bg-layer-1);
+  border-radius: 7px;
+  padding: 6px 8px;
+}
+
+.w_QmIa_groupCard, .w_QmIa_inviteCard {
+  border: 1px solid var(--dsw-alias-divider-default);
+  background: var(--dsw-alias-bg-layer-1);
+  border-radius: 9px;
+  gap: 10px;
+  padding: 13px 14px;
+  display: grid;
+}
+
+.w_QmIa_groupToggle {
+  width: 100%;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.w_QmIa_groupToggle > span:first-child {
+  gap: 4px;
+  min-width: 0;
+  display: grid;
+}
+
+.w_QmIa_groupMeta, .w_QmIa_groupId {
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.w_QmIa_groupExpanded {
+  border-top: 1px solid var(--dsw-alias-divider-default);
+  gap: 10px;
+  padding-top: 10px;
+  display: grid;
+}
+
+.w_QmIa_memberList {
+  gap: 6px;
+  display: grid;
+}
+
+.w_QmIa_memberRow {
+  font-size: 12px;
+}
+
+.w_QmIa_memberRow > span:nth-child(2), .w_QmIa_memberRow > span:nth-child(3) {
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
+
+.w_QmIa_groupActions {
+  justify-content: flex-end;
+  gap: 8px;
+  display: flex;
+}
+
 .w_QmIa_scheduleEditorTitle {
   color: var(--dsw-alias-label-primary);
   font-size: 15px;

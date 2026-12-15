@@ -185,6 +185,24 @@
 .scheduleCardMeta { min-width: 0; overflow: hidden; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .scheduleCardActions { display: flex; flex-wrap: wrap; gap: 8px; }
 .scheduleEditor { display: grid; gap: 15px; padding: 18px; border: 1px solid var(--dsw-alias-divider-default); border-radius: 10px; background: var(--dsw-alias-bg-layer-2); }
+.contactsPage { display: grid; min-height: 0; flex: 1; align-content: start; gap: 18px; overflow: auto; padding: 24px 22px; }
+.contactsSection { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--dsw-alias-divider-default); border-radius: 11px; background: var(--dsw-alias-bg-layer-2); }
+.sectionHeader, .groupCardHeader, .groupToggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.contactAdd { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.contactAdd .input { min-width: 0; flex: 1; }
+.contactList, .groupList { display: grid; gap: 8px; }
+.contactRow, .memberRow { display: flex; min-width: 0; align-items: center; gap: 9px; padding: 9px 10px; border: 1px solid var(--dsw-alias-divider-default); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); }
+.contactRow > span, .memberRow > span:first-child { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.permissionSelect { width: 110px; padding: 6px 8px; border: 1px solid var(--dsw-alias-divider-default); border-radius: 7px; color: inherit; background: var(--dsw-alias-bg-layer-1); }
+.groupCard, .inviteCard { display: grid; gap: 10px; padding: 13px 14px; border: 1px solid var(--dsw-alias-divider-default); border-radius: 9px; background: var(--dsw-alias-bg-layer-1); }
+.groupToggle { width: 100%; padding: 0; border: 0; color: inherit; background: transparent; cursor: pointer; text-align: left; }
+.groupToggle > span:first-child { display: grid; min-width: 0; gap: 4px; }
+.groupMeta, .groupId { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.groupExpanded { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--dsw-alias-divider-default); }
+.memberList { display: grid; gap: 6px; }
+.memberRow { font-size: 12px; }
+.memberRow > span:nth-child(2), .memberRow > span:nth-child(3) { color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+.groupActions { display: flex; justify-content: flex-end; gap: 8px; }
 .scheduleEditorTitle { color: var(--dsw-alias-label-primary); font-size: 15px; font-weight: 700; }
 .scheduleEnabled { display: flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: 13px; font-weight: 650; }
 .approvalOverlay { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 72%, transparent); }

@@ -120,6 +120,14 @@ interface ScheduledTaskDraft {
   enabled: boolean
 }
 
+type ContactPermission = 'receive' | 'execute'
+interface ContactView { email: string; permission: ContactPermission; createdAt: string; updatedAt: string }
+interface GroupMemberView { email: string; role: 'owner' | 'member'; status: 'invited' | 'active' | 'left' | 'removed'; contactPermission: ContactPermission | 'none' }
+interface GroupView { groupId: string; name: string; groupOwnerEmail: string; localRole: 'owner' | 'member'; version: number; state: 'pending' | 'active' | 'left' | 'removed' | 'dissolved'; members: GroupMemberView[]; updatedAt: string }
+interface GroupInviteView { invitationId: string; groupId: string; name: string; groupOwnerEmail: string; targetEmail: string; groupVersion: number; status: 'pending' | 'accepted' | 'declined' | 'active' | 'removed'; members: GroupMemberView[]; issuedAt: string; updatedAt: string }
+interface ContactsResponse { contacts: ContactView[] }
+interface GroupsResponse { groups: GroupView[]; invites: GroupInviteView[] }
+
 interface AampChannelView {
   channelId: string
   title: string
@@ -295,6 +303,10 @@ function statusLabel(status: AampTaskStatus | AampStatusView['connectionState'],
   return status === 'unconfigured' ? '' : t(status)
 }
 
+function groupMemberStatusLabel(status: GroupMemberView['status'], t: AampBodyProps['t']): string {
+  return t(`groupMemberStatus_${status}`)
+}
+
 function capabilityLabel(value: boolean, t: AampBodyProps['t']): string {
   return value ? t('available') : t('unavailable')
 }
@@ -339,11 +351,13 @@ function NewTask({ t, initial, workspaces, defaultWorkspacePath, onCancel, onSen
   }))
   const [error, setError] = useState<string>()
   const [directory, setDirectory] = useState<DirectoryEntry[]>([])
+  const [groups, setGroups] = useState<GroupView[]>([])
   useEffect(() => {
     void api<{ agents: DirectoryEntry[]; available?: boolean }>('/api/ami/aamp/directory', { cache: 'no-store' }).then(value => {
       setDirectory(value.agents)
     }).catch(() => {})
   }, [])
+  useEffect(() => { void api<GroupsResponse>('/api/ami/aamp/groups', { cache: 'no-store' }).then(value => { setGroups(value.groups) }).catch(() => {}) }, [])
   const typedRecipients = parseRecipients(draft.to)
   const prefix = typedRecipients.length === 1 && !/[;,\n]/.test(draft.to) ? typedRecipients[0] ?? '' : ''
   const candidates = prefix === '' ? [] : directory.filter(entry => entry.email.toLowerCase().startsWith(prefix))
@@ -362,6 +376,7 @@ function NewTask({ t, initial, workspaces, defaultWorkspacePath, onCancel, onSen
     </div>
     <div className={css.composeCard}>
       <label className={css.label}>{t('target')}<input className={css.input} autoFocus value={draft.to} placeholder={t('targetPlaceholder')} onChange={event => { setDraft({ ...draft, to: event.target.value }) }} />{candidates.length > 0 && <div className={css.directoryCandidates}>{candidates.slice(0, 8).map(entry => <button className={css.directoryCandidate} type="button" key={entry.email} onClick={() => { const existing = parseRecipients(draft.to).filter(recipient => recipient !== entry.email.toLowerCase()); setDraft({ ...draft, to: [...existing, entry.email].join(', ') }) }}><strong>{entry.email}</strong>{entry.summary && <span>{entry.summary}</span>}</button>)}</div>}{typedRecipients.length > 1 && <div className={css.subtle}>{t('recipientCount')}</div>}</label>
+      {groups.filter(group => group.state === 'active').length > 0 && <label className={css.label}>{t('groupRecipient')}<select className={css.input} value="" onChange={event => { const group = groups.find(item => item.groupId === event.target.value); if (!group) return; const members = group.members.filter(member => member.status === 'active').map(member => member.email); setDraft({ ...draft, to: [...new Set([...parseRecipients(draft.to), ...members])].join(', ') }) }}><option value="">{t('groupRecipientPlaceholder')}</option>{groups.filter(group => group.state === 'active').map(group => <option value={group.groupId} key={group.groupId}>{group.name}</option>)}</select></label>}
       <label className={css.label}>{t('title')}<input className={css.input} value={draft.title} onChange={event => { setDraft({ ...draft, title: event.target.value }) }} /></label>
       <label className={css.label}>{t('body')}<textarea className={css.textarea} value={draft.bodyText} onChange={event => { setDraft({ ...draft, bodyText: event.target.value }) }} /></label>
       <label className={css.label}>{t('attachments')}<textarea className={css.attachmentInput} placeholder={t('attachmentPathPlaceholder')} value={draft.attachmentPaths} onChange={event => { setDraft({ ...draft, attachmentPaths: event.target.value }) }} /></label>
@@ -527,9 +542,6 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
   const [imapHost, setImapHost] = useState('')
   const [imapPort, setImapPort] = useState('993')
   const [imapSecure, setImapSecure] = useState(true)
-  const [allowedSenders, setAllowedSenders] = useState<string[]>([])
-  const [allowedSender, setAllowedSender] = useState('')
-  const [allowlistBusy, setAllowlistBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [verification, setVerification] = useState<'idle' | 'running' | 'passed'>('idle')
   const [error, setError] = useState<string>()
@@ -553,7 +565,6 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
       setImapHost(next.imapHost)
       setImapPort(String(next.imapPort))
       setImapSecure(next.imapSecure)
-      if (next.email.trim()) void api<{ senders: string[] }>('/api/ami/aamp/allowlist', { cache: 'no-store' }).then(value => { if (active) setAllowedSenders(value.senders) }).catch(caught => { if (active) setError(caught instanceof Error ? caught.message : String(caught)) })
     }).catch(caught => { if (active) setError(caught instanceof Error ? caught.message : String(caught)) })
     return () => { active = false }
   }, [])
@@ -651,27 +662,6 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
       setError(caught instanceof Error ? caught.message : String(caught))
     } finally { setBusy(false) }
   }
-  const addSender = async (): Promise<void> => {
-    const sender = allowedSender.trim()
-    if (!sender) return
-    setAllowlistBusy(true); setError(undefined)
-    try {
-      const response = await api<{ senders: string[] }>('/api/ami/aamp/allowlist', { method: 'POST', body: JSON.stringify({ sender }) })
-      setAllowedSenders(response.senders)
-      setAllowedSender('')
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
-    } finally { setAllowlistBusy(false) }
-  }
-  const removeSender = async (sender: string): Promise<void> => {
-    setAllowlistBusy(true); setError(undefined)
-    try {
-      const response = await api<{ senders: string[] }>(`/api/ami/aamp/allowlist/${encodeURIComponent(sender)}`, { method: 'DELETE' })
-      setAllowedSenders(response.senders)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
-    } finally { setAllowlistBusy(false) }
-  }
   return <div className={css.settingsPanel}>
     <div className={css.settingsHeader}><div><div className={css.pageTitle}>{t('settings')}</div></div><Button size="sm" onClick={onClose}>{t('close')}</Button></div>
     <div className={css.settingsGrid}>
@@ -684,11 +674,6 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
       <label className={css.label}>{t('password')}<input className={css.input} type="password" value={password} onChange={event => { setPassword(event.target.value) }} /></label>
       <label className={css.label}>{t('workspacePath')}<input className={css.input} value={workspacePath} placeholder={t('workspacePlaceholder')} onChange={event => { setWorkspacePath(event.target.value) }} /></label>
     </div>
-    <section className={css.allowlistPanel} aria-label={t('allowlistTitle')}>
-      <div className={css.panelTitle}>{t('allowlistTitle')}</div>
-      <div className={css.allowlistAdd}><input className={css.input} value={allowedSender} placeholder={t('allowlistPlaceholder')} onChange={event => { setAllowedSender(event.target.value) }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void addSender() } }} /><Button size="sm" type="button" disabled={allowlistBusy || !allowedSender.trim()} onClick={() => { void addSender() }}>{t('allowlistAdd')}</Button></div>
-      {allowedSenders.length === 0 ? <div className={css.subtle}>{t('allowlistEmpty')}</div> : <div className={css.allowlistItems}>{allowedSenders.map(sender => <div className={css.allowlistItem} key={sender}><span>{sender}</span><Button size="sm" type="button" disabled={allowlistBusy} onClick={() => { void removeSender(sender) }}>{t('allowlistRemove')}</Button></div>)}</div>}
-    </section>
     <details className={css.settingsAdvanced}>
       <summary>{t('advanced')}</summary>
       <div className={css.settingsGrid}>
@@ -830,6 +815,108 @@ function Navigation({ folder, filter, channels, t, onFolder, onFilter }: { folde
   </nav>
 }
 
+function ContactsPanel({ t }: { t: AampBodyProps['t'] }): ReactNode {
+  const [contacts, setContacts] = useState<ContactView[]>([])
+  const [groups, setGroups] = useState<GroupView[]>([])
+  const [invites, setInvites] = useState<GroupInviteView[]>([])
+  const [contactEmail, setContactEmail] = useState('')
+  const [contactPermission, setContactPermission] = useState<ContactPermission>('receive')
+  const [groupName, setGroupName] = useState('')
+  const [inviteEmails, setInviteEmails] = useState<Record<string, string>>({})
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const [accepting, setAccepting] = useState<string>()
+  const inFlight = useRef<symbol | undefined>(undefined)
+  const load = async (background = false): Promise<void> => {
+    if (background && (inFlight.current || document.hidden)) return
+    const request = Symbol()
+    inFlight.current = request
+    try {
+      const [contactResult, groupResult] = await Promise.all([
+        api<ContactsResponse>('/api/ami/aamp/contacts', { cache: 'no-store' }).catch(async () => {
+          const legacy = await api<{ senders: string[] }>('/api/ami/aamp/allowlist', { cache: 'no-store' })
+          return { contacts: legacy.senders.map(email => ({ email, permission: 'execute' as const, createdAt: '', updatedAt: '' })) }
+        }),
+        api<GroupsResponse>('/api/ami/aamp/groups', { cache: 'no-store' }),
+      ])
+      if (inFlight.current !== request) return
+      setContacts(contactResult.contacts)
+      setGroups(groupResult.groups)
+      setInvites(groupResult.invites)
+      if (!background) setError(undefined)
+    } catch (caught) {
+      if (!background) setError(caught instanceof Error ? caught.message : String(caught))
+    } finally {
+      if (inFlight.current === request) inFlight.current = undefined
+    }
+  }
+  useEffect(() => {
+    void load()
+  }, [])
+  useEffect(() => {
+    if (busy) return
+    const refresh = () => { void load(true) }
+    const timer = window.setInterval(refresh, 1000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
+  }, [busy])
+  const mutate = async (action: () => Promise<unknown>): Promise<void> => {
+    setBusy(true); setError(undefined)
+    try { await action(); await load() } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)) } finally { setBusy(false) }
+  }
+  const addContact = async (): Promise<void> => {
+    if (!contactEmail.trim()) return
+    await mutate(() => api('/api/ami/aamp/contacts', { method: 'POST', body: JSON.stringify({ email: contactEmail.trim(), permission: contactPermission }) }))
+    setContactEmail('')
+  }
+  const createGroup = async (): Promise<void> => {
+    if (!groupName.trim()) return
+    await mutate(() => api('/api/ami/aamp/groups', { method: 'POST', body: JSON.stringify({ name: groupName.trim() }) }))
+    setGroupName('')
+  }
+  const runGroupAction = async (path: string, init?: RequestInit): Promise<void> => { await mutate(() => api(path, { method: 'POST', ...init })) }
+  const pending = invites.filter(invite => invite.status === 'pending')
+  const confirming = groups.filter(group => group.state === 'pending')
+  const visibleGroups = groups.filter(group => group.state === 'active')
+  return <section className={css.contactsPage} aria-label={t('contacts')}>
+    <div className={css.composeHeader}><div><div className={css.pageTitle}>{t('contacts')}</div></div><Button size="sm" onClick={() => { void load() }}>{t('refresh')}</Button></div>
+    {error !== undefined && <div className={css.errorNotice}>{error}</div>}
+    <section className={css.contactsSection} aria-label={t('groupInvites')}>
+      <div className={css.panelTitle}>{t('groupInvites')}</div>
+      {!pending.length && !confirming.length && <div className={css.groupMeta}>{t('groupInvitesEmpty')}</div>}
+      {pending.map(invite => {
+        const path = `/api/ami/aamp/group-invites/${encodeURIComponent(invite.invitationId)}`
+        const sending = accepting === invite.invitationId
+        return <article className={css.inviteCard} key={invite.invitationId}>
+          <div className={css.groupCardHeader}><strong>{invite.name}</strong><Tag tone="warning">{sending ? t('groupAccepting') : t('groupInvitePending')}</Tag></div>
+          <div className={css.groupMeta}>{t('groupOwner')}: {invite.groupOwnerEmail}</div>
+          <div className={css.groupActions}>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => {
+              setAccepting(invite.invitationId)
+              void runGroupAction(`${path}/accept`).finally(() => setAccepting(undefined))
+            }}>{t('groupAccept')}</Button>
+            <Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`${path}/decline`) }}>{t('groupDecline')}</Button>
+          </div>
+        </article>
+      })}
+      {confirming.map(group => <article className={css.inviteCard} key={group.groupId}>
+        <div className={css.groupCardHeader}><strong>{group.name}</strong><Tag tone="neutral">{t('groupConfirming')}</Tag></div>
+        <div className={css.groupMeta}>{t('groupOwner')}: {group.groupOwnerEmail}</div>
+      </article>)}
+    </section>
+    <section className={css.contactsSection}>
+      <div className={css.panelTitle}>{t('contactsList')}</div>
+      <div className={css.contactAdd}><input className={css.input} value={contactEmail} placeholder={t('contactPlaceholder')} onChange={event => { setContactEmail(event.target.value) }} /><select className={css.input} value={contactPermission} onChange={event => { setContactPermission(event.target.value as ContactPermission) }}><option value="receive">{t('contactReceive')}</option><option value="execute">{t('contactExecute')}</option></select><Button size="sm" disabled={busy || !contactEmail.trim()} onClick={() => { void addContact() }}>{t('add')}</Button></div>
+      {contacts.length === 0 ? <div className={css.empty}>{t('contactsEmpty')}</div> : <div className={css.contactList}>{contacts.map(contact => <div className={css.contactRow} key={contact.email}><span>{contact.email}</span><select className={css.permissionSelect} value={contact.permission} disabled={busy} onChange={event => { void mutate(() => api(`/api/ami/aamp/contacts/${encodeURIComponent(contact.email)}`, { method: 'PUT', body: JSON.stringify({ permission: event.target.value }) })) }}><option value="receive">{t('contactReceive')}</option><option value="execute">{t('contactExecute')}</option></select><Button size="sm" disabled={busy} onClick={() => { void mutate(() => api(`/api/ami/aamp/contacts/${encodeURIComponent(contact.email)}`, { method: 'DELETE' })) }}>{t('remove')}</Button></div>)}</div>}
+    </section>
+    <section className={css.contactsSection}>
+      <div className={css.sectionHeader}><div className={css.panelTitle}>{t('groups')}</div><div className={css.contactAdd}><input className={css.input} value={groupName} placeholder={t('groupNamePlaceholder')} onChange={event => { setGroupName(event.target.value) }} /><Button size="sm" disabled={busy || !groupName.trim()} onClick={() => { void createGroup() }}>{t('createGroup')}</Button></div></div>
+       {visibleGroups.length === 0 ? <div className={css.empty}>{t('groupsEmpty')}</div> : <div className={css.groupList}>{visibleGroups.map(group => { const open = expanded.has(group.groupId); return <article className={css.groupCard} key={group.groupId}><button className={css.groupToggle} type="button" onClick={() => { setExpanded(current => { const next = new Set(current); if (next.has(group.groupId)) next.delete(group.groupId); else next.add(group.groupId); return next }) }}><span><strong>{group.name}</strong><span className={css.groupMeta}>{t('groupOwner')}: {group.groupOwnerEmail}</span></span><Tag tone={group.state === 'active' ? 'success' : 'neutral'}>{group.localRole === 'owner' ? t('groupOwnerRole') : t('groupMemberRole')}</Tag></button>{open && <div className={css.groupExpanded}><div className={css.groupId}>{t('groupId')}: {group.groupId}</div><div className={css.memberList}>{group.members.map(member => <div className={css.memberRow} key={member.email}><span>{member.email}</span><span>{member.role === 'owner' ? t('groupOwnerRole') : t('groupMemberRole')}</span><span>{groupMemberStatusLabel(member.status, t)}</span><Tag tone={member.contactPermission === 'execute' ? 'success' : 'neutral'}>{member.contactPermission === 'execute' ? t('contactExecute') : t('contactReceive')}</Tag>{group.localRole === 'owner' && member.email !== group.groupOwnerEmail && member.status === 'active' && <Button size="sm" disabled={busy} onClick={() => { void mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/members/${encodeURIComponent(member.email)}`, { method: 'DELETE' })) }}>{t('remove')}</Button>}</div>)}</div>{(group.localRole === 'owner' && group.state === 'active') && <div className={css.contactAdd}><input className={css.input} value={inviteEmails[group.groupId] ?? ''} placeholder={t('invitePlaceholder')} onChange={event => { setInviteEmails(current => ({ ...current, [group.groupId]: event.target.value })) }} /><Button size="sm" disabled={busy || !(inviteEmails[group.groupId] ?? '').trim()} onClick={() => { void mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/invites`, { method: 'POST', body: JSON.stringify({ email: inviteEmails[group.groupId] }) })).then(() => { setInviteEmails(current => ({ ...current, [group.groupId]: '' })) }) }}>{t('invite')}</Button><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`) }}>{t('groupSync')}</Button><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/dissolve`) }}>{t('groupDissolve')}</Button></div>}{group.localRole === 'member' && <div className={css.groupActions}><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`) }}>{t('groupSync')}</Button>{group.state === 'active' && <Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/leave`) }}>{t('groupLeave')}</Button>}</div>}</div>}</article> })}</div>}
+    </section>
+  </section>
+}
+
 export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
   const [status, setStatus] = useState<AampStatusView>()
   const [tasks, setTasks] = useState<AampTaskView[]>([])
@@ -837,7 +924,7 @@ export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
   const [selectedId, setSelectedId] = useState<string>()
   const [folder, setFolder] = useState<MailboxFolder>('inbox')
   const [filter, setFilter] = useState<TaskFilter>('all')
-  const [activePage, setActivePage] = useState<'workbench' | 'mailbox'>('workbench')
+  const [activePage, setActivePage] = useState<'workbench' | 'mailbox' | 'contacts'>('workbench')
   const [search, setSearch] = useState<Record<MailboxFolder, string>>({ inbox: '', outbox: '' })
   const [newTask, setNewTask] = useState<Partial<NewTaskState>>()
   const [showSettings, setShowSettings] = useState(false)
@@ -949,8 +1036,9 @@ export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
         <div className={css.workbenchTabs}>
           <button className={`${css.workbenchTab} ${activePage === 'workbench' ? css.workbenchTabActive : ''}`} type="button" onClick={() => { setActivePage('workbench') }}>{t('workbench')}</button>
           <button className={`${css.workbenchTab} ${activePage === 'mailbox' ? css.workbenchTabActive : ''}`} type="button" onClick={() => { setActivePage('mailbox') }}>{t('mailbox')}</button>
+          <button className={`${css.workbenchTab} ${activePage === 'contacts' ? css.workbenchTabActive : ''}`} type="button" onClick={() => { setActivePage('contacts') }}>{t('contacts')}</button>
         </div>
-        {activePage === 'workbench' ? <Workbench channels={buildWorkbenchChannels(tasks)} tasks={tasks} t={t} onOpenChannel={channel => { setActivePage('mailbox'); setFolder(channel.folders.includes('inbox') ? 'inbox' : 'outbox'); setSelectedId(channel.channelId) }} /> : <>
+        {activePage === 'workbench' ? <Workbench channels={buildWorkbenchChannels(tasks)} tasks={tasks} t={t} onOpenChannel={channel => { setActivePage('mailbox'); setFolder(channel.folders.includes('inbox') ? 'inbox' : 'outbox'); setSelectedId(channel.channelId) }} /> : activePage === 'contacts' ? <ContactsPanel t={t} /> : <>
           <Navigation folder={folder} filter={filter} channels={channels} t={t} onFolder={next => { setActivePage('mailbox'); setFolder(next) }} onFilter={setFilter} />
       <main className={css.mailboxMain}>
         <div className={css.mailboxToolbar}><div><div className={css.pageTitle}>{folder === 'inbox' ? t('inbox') : t('outbox')}</div><div className={css.subtle}>{visibleChannels.length} · {filter === 'open' ? t('open') : filter === 'completed' ? t('completedTasks') : t('all')}</div></div><div className={css.toolbarActions}><input className={css.searchInput} value={search[folder]} placeholder={t('searchPlaceholder')} aria-label={t('searchPlaceholder')} onChange={event => { setSearch(current => ({ ...current, [folder]: event.target.value })) }} /><Button size="sm" icon={<IconRefreshOutlineRegular size={16} />} aria-label={t('refresh')} onClick={() => { void load() }}>{t('refresh')}</Button></div></div>
