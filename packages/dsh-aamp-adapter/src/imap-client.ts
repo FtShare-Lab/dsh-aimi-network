@@ -239,6 +239,10 @@ export class ImapAampClient {
     this.connecting = (async () => {
       const auth = await this.options.auth()
       const client = new ImapFlow({
+        // Folder polling owns this connection. Entering IDLE between scans
+        // can strand the entire scan queue if the provider never answers DONE.
+        disableAutoIdle: true,
+        socketTimeout: 30_000,
         host: this.options.imapHost,
         port: this.options.imapPort,
         secure: this.options.imapSecure ?? this.options.imapPort === 993,
@@ -383,7 +387,7 @@ export class ImapAampClient {
     }
     let count = 0
     const failures: Error[] = []
-    // Leave INBOX selected between scans so IMAP IDLE wakes us for new invitations.
+    // Scan the inbox first during initial reconciliation.
     const order = opts?.includeHistorical ? paths : [...paths].reverse()
     for (const path of order) {
       try {

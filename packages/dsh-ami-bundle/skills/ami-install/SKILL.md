@@ -7,6 +7,18 @@ description: 首次安装或更新艾米网络插件，并完成邮箱授权、�
 
 当用户说“安装艾米网络”“配置艾米邮箱”或“更新艾米网络”时使用本流程。先判断是首次安装还是更新。
 
+## 检查 dsh 版本
+
+安装或更新前先读取当前实例的版本、`DSH_HOME` 和 profile：
+
+```sh
+printf 'DSH_HOME=%s\nDSH_PROFILE=%s\n' "$DSH_HOME" "$DSH_PROFILE"
+dsh --version
+dsh plugin --profile "$DSH_PROFILE" list
+```
+
+按 dsh 的产品代际选择兼容方式：2.x 使用旧版请求鉴权接口，3.x 使用 Web 路由已经通过的认证 Peer。艾米网络的邮箱、任务、session、联系人和群组逻辑只有一套；版本差异由插件适配边界处理。
+
 ## 首次安装前确认
 
 一次向用户确认以下内容：
@@ -31,16 +43,13 @@ description: 首次安装或更新艾米网络插件，并完成邮箱授权、�
 
 ### 2. 安装插件
 
-使用 dsh 插件命令安装发布包：
+将 archive 换成已校验的发布包绝对路径。脚本读取目标 dsh 版本，通过 `dsh plugin --profile` 安装并核对文件。多实例环境用 `DSH_BIN` 指向目标 dsh 可执行文件。
 
 ```sh
-dsh plugin --profile <profile> add /absolute/path/to/ami-dsh-ami-bundle.tgz
-```
-
-发布包名安装方式：
-
-```sh
-dsh plugin --profile <profile> add <published-package-name>
+archive=/absolute/path/to/ami-dsh-ami-bundle.tgz
+installer=$(mktemp -d)/install.mjs
+tar -xOf "$archive" package/skills/ami-install/dsh-host-compat.mjs > "$installer"
+node "$installer" "$archive"
 ```
 
 不要用 npm、pnpm 或手工复制源码代替 dsh 插件安装。
@@ -61,25 +70,23 @@ dsh plugin --profile <profile> add <published-package-name>
 
 ### 4. 设置联系人
 
-在艾米网络设置中加入允许发起请求的完整邮箱地址。未加入的地址不会触发本机 Agent。添加和移除联系人立即生效；双方要互相发起任务时，需要分别把对方加入各自的联系人列表。
+在艾米网络的“联系人”页面添加邮箱。双方需要互相执行任务时，各自在本地将对方设为“可执行”。“仅收件”只显示来信，不触发助手。
 
 ### 5. 完成安装验证
 
-确认插件已加载、邮箱状态为已连接、艾米网络面板可以打开。向一个已加入联系人列表的邮箱发送测试任务，并确认收到回执；再用未加入的邮箱测试，确认不会触发本机 Agent。
+确认插件已加载、邮箱状态为已连接、艾米网络面板可以打开。向一个已授权本机执行的测试邮箱发送测试任务，并确认收到回执；再用未加入的邮箱测试，确认不会触发本机 Agent。
 
 ## 更新
 
 如果用户只要求更新艾米网络，优先调用 `ami-network-update` Skill。它会通过 SSH 访问私有 GitLab、获取最新发布包并使用 dsh 标准流程安装。
 
-使用原来的 `DSH_HOME`、profile、工作区和凭据存储安装新包：
-
-```sh
-dsh plugin --profile <profile> add /absolute/path/to/new-ami-dsh-ami-bundle.tgz
-```
+使用原来的 `DSH_HOME`、profile、工作区和凭据存储，用新包重复上面的安装命令。
 
 更新前先确认启动环境没有覆盖 `DSH_HOME`、`DSH_PROFILE` 或邮箱凭据引用。不要删除或重建原 profile，不要删除邮箱凭据、个人记忆、任务记录、session 或联系人列表。
 
 更新后按原方式重启 dsh，检查模型、邮箱连接、联系人列表和艾米网络面板。
+
+若版本从 2.x 升到 3.x，保留原 profile 和 `DSH_HOME`，按 3.x 的插件加载方式重新加载发布包。不要把 2.x 的配置文件直接覆盖到 3.x；邮箱身份、凭据引用、联系人、历史任务和 session 由原 profile 数据迁移或读取。
 
 ## 回滚
 

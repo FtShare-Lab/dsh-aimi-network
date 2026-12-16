@@ -262,7 +262,14 @@ window.__ModuleLoader__.load({
 					...init?.headers ?? {}
 				}
 			});
-			if (!response.ok) throw new Error(await response.text() || response.statusText);
+			if (!response.ok) {
+				const body = await response.text();
+				let detail = body;
+				try {
+					detail = JSON.parse(body).error ?? body;
+				} catch {}
+				throw new Error(`HTTP ${response.status}: ${detail || response.statusText}`);
+			}
 			return response.json();
 		}
 		function formatTimestamp(value) {
@@ -395,7 +402,7 @@ window.__ModuleLoader__.load({
 			return "neutral";
 		}
 		function statusLabel(status, t) {
-			return status === "unconfigured" ? "" : t(status);
+			return t(status);
 		}
 		function groupMemberStatusLabel(status, t) {
 			return t(`groupMemberStatus_${status}`);
@@ -719,9 +726,9 @@ window.__ModuleLoader__.load({
 									children: [
 										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: AampBody_module_default.messageDot }),
 										folder === "inbox" ? t("received") : t("sent"),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 											className: AampBody_module_default.messageIntent,
-											children: intentLabel(message.intent, t)
+											children: [intentLabel(message.intent, t), message.receiveOnly && " · " + t("contactReceive")]
 										})
 									]
 								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("time", {
@@ -787,7 +794,8 @@ window.__ModuleLoader__.load({
 			const latestTask = [...channel.tasks].sort((left, right) => compareTimestampDescending(left.lastMessageAt, right.lastMessageAt))[0];
 			const localReply = allMessages.find((message) => message.mailbox === "outbox" && message.intent === "task.result" && message.replySource !== void 0);
 			const hasReceivedResult = allMessages.some((message) => message.mailbox === "inbox" && message.intent === "task.result");
-			const replyState = folder === "outbox" ? t("sent") : localReply?.replySource === "agent" ? t("agentAutoReply") : localReply?.replySource === "user" ? t("userReplied") : hasReceivedResult ? t("resultReceived") : t("waitingForReply");
+			const receiveOnly = hasInbound && messages[0]?.receiveOnly;
+			const replyState = receiveOnly ? t("contactReceive") : folder === "outbox" ? t("sent") : localReply?.replySource === "agent" ? t("agentAutoReply") : localReply?.replySource === "user" ? t("userReplied") : hasReceivedResult ? t("resultReceived") : t("waitingForReply");
 			const reply = async (output, attachmentPaths) => {
 				if (!latestInboundTask) throw new Error(t("noInboundTask"));
 				const result = await api(`/api/ami/aamp/tasks/${encodeURIComponent(latestInboundTask.taskId)}/reply`, {
@@ -832,7 +840,7 @@ window.__ModuleLoader__.load({
 							t("tasksInChannel")
 						] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: formatTimestamp(messages[0]?.timestamp ?? channel.lastMessageAt) })]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(WorkspaceSelect, {
+					!receiveOnly && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(WorkspaceSelect, {
 						t,
 						workspaces,
 						value: channel.workspacePath,
@@ -844,7 +852,7 @@ window.__ModuleLoader__.load({
 						className: AampBody_module_default.replyState,
 						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: AampBody_module_default.replyStateDot }), replyState]
 					}),
-					hasInbound && latestInboundTask && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ReplyComposer, {
+					hasInbound && !receiveOnly && latestInboundTask && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ReplyComposer, {
 						t,
 						onSent: reply
 					}),
@@ -2029,7 +2037,7 @@ window.__ModuleLoader__.load({
 				}));
 			};
 			const pending = invites.filter((invite) => invite.status === "pending");
-			const confirming = groups.filter((group) => group.state === "pending");
+			const accepted = groups.filter((group) => group.state === "pending");
 			const visibleGroups = groups.filter((group) => group.state === "active");
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
 				className: AampBody_module_default.contactsPage,
@@ -2060,7 +2068,7 @@ window.__ModuleLoader__.load({
 								className: AampBody_module_default.panelTitle,
 								children: t("groupInvites")
 							}),
-							!pending.length && !confirming.length && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							!pending.length && !accepted.length && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 								className: AampBody_module_default.groupMeta,
 								children: t("groupInvitesEmpty")
 							}),
@@ -2108,13 +2116,13 @@ window.__ModuleLoader__.load({
 									]
 								}, invite.invitationId);
 							}),
-							confirming.map((group) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+							accepted.map((group) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
 								className: AampBody_module_default.inviteCard,
 								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 									className: AampBody_module_default.groupCardHeader,
 									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: group.name }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
 										tone: "neutral",
-										children: t("groupConfirming")
+										children: t("groupAccepted")
 									})]
 								}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 									className: AampBody_module_default.groupMeta,
@@ -2401,16 +2409,13 @@ window.__ModuleLoader__.load({
 			};
 			const load = async () => {
 				try {
-					const [nextStatus, nextTasks, nextWorkspaces, nextScheduledTasks] = await Promise.all([
-						api("/api/ami/aamp/status"),
-						api("/api/ami/aamp/tasks"),
-						api("/api/ami/aamp/workspaces"),
-						api("/api/ami/aamp/scheduled-tasks")
-					]);
-					setStatus(nextStatus);
-					setTasks(nextTasks.tasks);
-					setWorkspaces(nextWorkspaces.workspaces);
-					setScheduledTasks(nextScheduledTasks.tasks);
+					const failure = (await Promise.allSettled([
+						api("/api/ami/aamp/status").then(setStatus),
+						api("/api/ami/aamp/tasks").then((result) => setTasks(result.tasks)),
+						api("/api/ami/aamp/workspaces").then((result) => setWorkspaces(result.workspaces)),
+						api("/api/ami/aamp/scheduled-tasks").then((result) => setScheduledTasks(result.tasks))
+					])).find((result) => result.status === "rejected");
+					if (failure) throw failure.reason;
 					setError(void 0);
 				} catch (caught) {
 					setError(caught instanceof Error ? caught.message : String(caught));
@@ -2592,7 +2597,7 @@ window.__ModuleLoader__.load({
 						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 							className: AampBody_module_default.topbarActions,
 							children: [
-								status !== void 0 && status.connectionState !== "unconfigured" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								status !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 									className: `${AampBody_module_default.connection} ${AampBody_module_default[`connection_${status.connectionState}`]}`,
 									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: AampBody_module_default.connectionDot }), statusLabel(status.connectionState, t)]
 								}),
@@ -2629,6 +2634,15 @@ window.__ModuleLoader__.load({
 								})
 							]
 						})]
+					}),
+					error !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						role: "alert",
+						className: AampBody_module_default.notice,
+						children: [
+							t("loadFailed"),
+							": ",
+							error
+						]
 					}),
 					status?.lastError !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 						className: AampBody_module_default.notice,
@@ -2715,125 +2729,114 @@ window.__ModuleLoader__.load({
 							onFilter: setFilter
 						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("main", {
 							className: AampBody_module_default.mailboxMain,
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: AampBody_module_default.mailboxToolbar,
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										className: AampBody_module_default.pageTitle,
-										children: folder === "inbox" ? t("inbox") : t("outbox")
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: AampBody_module_default.subtle,
-										children: [
-											visibleChannels.length,
-											" · ",
-											filter === "open" ? t("open") : filter === "completed" ? t("completedTasks") : t("all")
-										]
-									})] }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: AampBody_module_default.toolbarActions,
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-											className: AampBody_module_default.searchInput,
-											value: search[folder],
-											placeholder: t("searchPlaceholder"),
-											"aria-label": t("searchPlaceholder"),
-											onChange: (event) => {
-												setSearch((current) => ({
-													...current,
-													[folder]: event.target.value
-												}));
-											}
-										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-											size: "sm",
-											icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconRefreshOutlineRegular, { size: 16 }),
-											"aria-label": t("refresh"),
-											onClick: () => {
-												load();
-											},
-											children: t("refresh")
-										})]
-									})]
-								}),
-								error !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: AampBody_module_default.notice,
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: AampBody_module_default.mailboxToolbar,
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									className: AampBody_module_default.pageTitle,
+									children: folder === "inbox" ? t("inbox") : t("outbox")
+								}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: AampBody_module_default.subtle,
 									children: [
-										t("loadFailed"),
-										": ",
-										error
+										visibleChannels.length,
+										" · ",
+										filter === "open" ? t("open") : filter === "completed" ? t("completedTasks") : t("all")
 									]
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: AampBody_module_default.content,
-									"data-ami-region": "mailbox-content",
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										className: AampBody_module_default.list,
-										"data-ami-region": "task-list",
-										children: visibleChannels.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-											className: AampBody_module_default.empty,
-											children: t("empty")
-										}) : visibleChannels.map((channel) => {
-											const latest = [...channel.tasks.flatMap((task) => folder === "inbox" ? task.messages : taskMessages(task, "outbox")).filter(hasMessageText)].sort((left, right) => compareTimestampDescending(left.timestamp, right.timestamp))[0];
-											return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-												className: `${AampBody_module_default.task} ${channel.channelId === selectedId ? AampBody_module_default.taskSelected : ""}`,
-												type: "button",
-												onClick: () => {
-													setSelectedId(channel.channelId);
-												},
-												children: [
-													/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-														className: AampBody_module_default.taskHeader,
-														children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-															className: AampBody_module_default.taskIdentity,
-															children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-																className: AampBody_module_default.avatar,
-																children: peerInitial(channel.peer)
-															}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-																className: AampBody_module_default.taskPeer,
-																children: channel.peer
-															})]
-														}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-															className: AampBody_module_default.taskDate,
-															children: formatTimestamp(latest?.timestamp ?? channel.lastMessageAt)
-														})]
-													}),
-													/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-														className: AampBody_module_default.taskSubject,
-														children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: channel.title }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
-															tone: statusTone(channel.status),
-															children: statusLabel(channel.status, t)
-														})]
-													}),
-													/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-														className: AampBody_module_default.taskPreview,
-														children: [
-															folder === "inbox" ? t("from") : t("to"),
-															" · ",
-															messagePreview(latest ? messageText(latest) : "")
-														]
-													})
-												]
-											}, channel.channelId);
-										})
-									}), selected === void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										className: AampBody_module_default.emptyDetail,
-										"data-ami-region": "task-detail",
-										children: t("selectTask")
-									}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										"data-ami-region": "task-detail",
-										children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ChannelDetail, {
-											channel: selected,
-											folder,
-											status,
-											workspaces,
-											t,
-											onRefresh: load,
-											onWorkspaceChange: setTaskWorkspace,
-											onPending: (request) => {
-												setPendingApproval(request);
-											},
-											openSession
-										})
+								})] }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: AampBody_module_default.toolbarActions,
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+										className: AampBody_module_default.searchInput,
+										value: search[folder],
+										placeholder: t("searchPlaceholder"),
+										"aria-label": t("searchPlaceholder"),
+										onChange: (event) => {
+											setSearch((current) => ({
+												...current,
+												[folder]: event.target.value
+											}));
+										}
+									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+										size: "sm",
+										icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconRefreshOutlineRegular, { size: 16 }),
+										"aria-label": t("refresh"),
+										onClick: () => {
+											load();
+										},
+										children: t("refresh")
 									})]
-								})
-							]
+								})]
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: AampBody_module_default.content,
+								"data-ami-region": "mailbox-content",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									className: AampBody_module_default.list,
+									"data-ami-region": "task-list",
+									children: visibleChannels.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+										className: AampBody_module_default.empty,
+										children: t("empty")
+									}) : visibleChannels.map((channel) => {
+										const latest = [...channel.tasks.flatMap((task) => folder === "inbox" ? task.messages : taskMessages(task, "outbox")).filter(hasMessageText)].sort((left, right) => compareTimestampDescending(left.timestamp, right.timestamp))[0];
+										return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+											className: `${AampBody_module_default.task} ${channel.channelId === selectedId ? AampBody_module_default.taskSelected : ""}`,
+											type: "button",
+											onClick: () => {
+												setSelectedId(channel.channelId);
+											},
+											children: [
+												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+													className: AampBody_module_default.taskHeader,
+													children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+														className: AampBody_module_default.taskIdentity,
+														children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+															className: AampBody_module_default.avatar,
+															children: peerInitial(channel.peer)
+														}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+															className: AampBody_module_default.taskPeer,
+															children: channel.peer
+														})]
+													}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+														className: AampBody_module_default.taskDate,
+														children: formatTimestamp(latest?.timestamp ?? channel.lastMessageAt)
+													})]
+												}),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+													className: AampBody_module_default.taskSubject,
+													children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: channel.title }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
+														tone: statusTone(channel.status),
+														children: statusLabel(channel.status, t)
+													})]
+												}),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+													className: AampBody_module_default.taskPreview,
+													children: [
+														folder === "inbox" ? t("from") : t("to"),
+														" · ",
+														messagePreview(latest ? messageText(latest) : "")
+													]
+												})
+											]
+										}, channel.channelId);
+									})
+								}), selected === void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									className: AampBody_module_default.emptyDetail,
+									"data-ami-region": "task-detail",
+									children: t("selectTask")
+								}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									"data-ami-region": "task-detail",
+									children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ChannelDetail, {
+										channel: selected,
+										folder,
+										status,
+										workspaces,
+										t,
+										onRefresh: load,
+										onWorkspaceChange: setTaskWorkspace,
+										onPending: (request) => {
+											setPendingApproval(request);
+										},
+										openSession
+									})
+								})]
+							})]
 						})] })]
 					}),
 					pendingApproval !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SendApprovalDialog, {
@@ -2871,6 +2874,7 @@ window.__ModuleLoader__.load({
 			"inbox": "收件箱",
 			"outbox": "发件箱",
 			"statusFilter": "任务状态",
+			"unconfigured": "未配置邮箱",
 			"connected": "已连接",
 			"connecting": "连接中",
 			"disconnected": "未连接",
@@ -3010,7 +3014,7 @@ window.__ModuleLoader__.load({
 			"groupOwner": "群主",
 			"groupInvitesEmpty": "暂无待处理邀请",
 			"groupAccepting": "正在接受…",
-			"groupConfirming": "已接受，等待群主确认",
+			"groupAccepted": "已接受",
 			"groupOwnerRole": "群主",
 			"groupMemberRole": "成员",
 			"groupMemberStatus_invited": "待接受",
@@ -3097,6 +3101,7 @@ window.__ModuleLoader__.load({
 			"inbox": "Inbox",
 			"outbox": "Sent",
 			"statusFilter": "Task status",
+			"unconfigured": "Mailbox not configured",
 			"connected": "Connected",
 			"connecting": "Connecting",
 			"disconnected": "Disconnected",
@@ -3236,7 +3241,7 @@ window.__ModuleLoader__.load({
 			"groupOwner": "Owner",
 			"groupInvitesEmpty": "No pending invitations",
 			"groupAccepting": "Accepting…",
-			"groupConfirming": "Accepted, awaiting owner confirmation",
+			"groupAccepted": "Accepted",
 			"groupOwnerRole": "Owner",
 			"groupMemberRole": "Member",
 			"groupMemberStatus_invited": "Invited",

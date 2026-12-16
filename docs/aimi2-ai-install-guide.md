@@ -6,6 +6,16 @@
 
 ## 首次安装
 
+安装前先读取当前 dsh 的版本、profile 和 `DSH_HOME`：
+
+```sh
+printf 'DSH_HOME=%s\nDSH_PROFILE=%s\n' "$DSH_HOME" "$DSH_PROFILE"
+dsh --version
+dsh plugin --profile "$DSH_PROFILE" list
+```
+
+2.x 和 3.x 使用同一套艾米网络业务逻辑，插件只在宿主接口处选择对应的兼容路径。
+
 安装流程只需要确认五项：
 
 1. dsh profile；
@@ -16,10 +26,13 @@
 
 艾米网络沿用当前 dsh profile 的模型，不单独配置模型。若模型还不能正常回答，先完成 dsh 的模型登录和选择。
 
-使用 dsh 插件命令安装：
+将 archive 换成已校验的发布包绝对路径。脚本读取目标 dsh 版本，通过 `dsh plugin --profile` 安装并核对文件。多实例环境用 `DSH_BIN` 指向目标 dsh 可执行文件。
 
 ```sh
-dsh plugin --profile <profile> add /absolute/path/to/ami-dsh-ami-bundle.tgz
+archive=/absolute/path/to/ami-dsh-ami-bundle.tgz
+installer=$(mktemp -d)/install.mjs
+tar -xOf "$archive" package/skills/ami-install/dsh-host-compat.mjs > "$installer"
+node "$installer" "$archive"
 ```
 
 不要使用 npm、pnpm 或手工复制源码安装插件。
@@ -35,21 +48,19 @@ dsh plugin --profile <profile> add /absolute/path/to/ami-dsh-ami-bundle.tgz
 
 密码、授权码和 OAuth 令牌通过 dsh 凭据入口保存，不经过聊天、命令行或普通配置文件。
 
-邮箱验证通过后，在艾米网络设置中加入联系人邮箱。联系人列表外的地址不能触发本机 Agent。添加和移除立即生效；双方需要互相发起任务时，分别把对方加入联系人列表。
+邮箱验证通过后，在艾米网络的“联系人”页面添加邮箱。双方需要互相执行任务时，各自在本地将对方设为“可执行”。“仅收件”只显示来信，不触发助手。
 
 安装完成后重启目标 dsh，确认模型、邮箱连接、艾米网络面板和测试任务回执正常。
 
 ## 更新
 
-使用原来的 `DSH_HOME`、profile、邮箱、工作区和凭据存储安装新包：
-
-```sh
-dsh plugin --profile <profile> add /absolute/path/to/new-ami-dsh-ami-bundle.tgz
-```
+使用原来的 `DSH_HOME`、profile、邮箱、工作区和凭据存储，用新包重复上面的安装命令。
 
 更新前确认启动环境使用原来的 `DSH_HOME`、`DSH_PROFILE` 和邮箱凭据引用。不要删除或重建原 profile，不要删除邮箱凭据、个人记忆、任务记录、session 或联系人列表。
 
 安装完成后按原方式重启 dsh，再检查模型、邮箱连接、联系人列表和艾米网络面板。
+
+从 2.x 升级到 3.x 时，保持原来的 `DSH_HOME` 和 profile，按 3.x 的插件加载方式重载。不要用旧配置文件覆盖新 profile；邮箱身份、凭据、联系人、任务历史和 session 从原数据目录保留。
 
 ## 回滚
 

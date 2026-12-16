@@ -16,7 +16,10 @@ description: 更新艾米网络插件，处理私有 GitLab 仓库的 SSH 认证
 ```sh
 printf 'DSH_HOME=%s\nDSH_PROFILE=%s\n' "$DSH_HOME" "$DSH_PROFILE"
 dsh plugin --profile "$DSH_PROFILE" list
+dsh --version
 ```
+
+根据版本选择兼容安装方式：2.x 使用旧版插件加载和请求鉴权接口；3.x 使用新版 Web 路由和认证 Peer。插件的业务代码保持一套，版本差异只在宿主接口适配边界处理。
 
 如果启动环境没有提供 `DSH_HOME` 或 profile，先从当前 dsh 的启动配置和管理命令中取得，不能自行使用默认 profile。
 
@@ -61,12 +64,17 @@ GIT_TERMINAL_PROMPT=0 git ls-remote [repository URL removed]
 4. 使用 dsh 标准插件安装流程更新当前 profile：
 
    ```sh
-   dsh plugin --profile <profile> add /absolute/path/to/ami-dsh-ami-bundle-<version>.tgz
+   archive=/absolute/path/to/ami-dsh-ami-bundle.tgz
+   installer=$(mktemp -d)/install.mjs
+   tar -xOf "$archive" package/skills/ami-install/dsh-host-compat.mjs > "$installer"
+   node "$installer" "$archive"
    ```
 
 5. 保留原有 `DSH_HOME`、profile、邮箱凭据、联系人、任务记录、session、工作区和个人记忆；
 6. 按当前 dsh 的标准方式重载或重启，确认插件版本、艾米网络面板和本 Skill 已加载；
 7. 返回旧版本、新版本、仓库 tag、校验结果和加载状态。
+
+从 2.x 更新到 3.x 时，继续使用同一 `DSH_HOME` 和 profile，按 3.x 的插件加载方式重载。不要复制旧 profile 配置覆盖 3.x 配置；凭据、邮箱身份、联系人、任务历史和 session 保留在原数据目录中。
 
 下载、校验或安装失败时保留当前已安装版本，并说明下一步需要用户处理的认证或环境问题。
 

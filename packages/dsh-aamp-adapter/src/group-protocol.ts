@@ -147,14 +147,14 @@ export function groupMailText(value: GroupEnvelope): string {
     dissolve: '解散群组',
   }[value.operation]
   const status = {
-    invited: '待确认',
+    invited: '待接受',
     active: '已加入',
     left: '已退出',
     removed: '已移除',
   } as const
   const members = value.members.length === 0
     ? '（当前没有成员）'
-    : value.members.map(member => `- ${normalizeEmail(member.email)}｜${member.role === 'owner' ? '群主' : '成员'}｜${status[member.status]}`).join('\n')
+    : value.members.map(member => `- ${normalizeEmail(member.email)}｜${member.role === 'owner' ? '群主' : '成员'}｜${value.operation === 'accept' && member.email === value.targetEmail ? '已接受' : status[member.status]}`).join('\n')
   const instruction = value.operation === 'invite'
     ? [
         '你已收到加入这个群组的邀请。',
@@ -164,13 +164,13 @@ export function groupMailText(value: GroupEnvelope): string {
         '2. 在“群组邀请”中找到这封邀请。',
         '3. 点击“接受”（同意加入）或“拒绝”（不加入）。',
         '',
-        '接受后，群主的插件收到通知会自动确认。加入群组不会自动获得触发本机 Agent 的权限。',
+        '接受后，页面会显示“已接受”。加入群组不会自动获得触发本机 Agent 的权限。',
         '请在插件页面操作，直接回复这封邮件不会接受或拒绝邀请。',
       ].join('\n')
     : value.operation === 'sync'
       ? '成员名单已更新。请打开艾米网络插件的“联系人”页面查看最新状态。'
       : value.operation === 'accept'
-        ? '对方已接受邀请，群主的插件会自动更新成员名单。'
+        ? '对方已接受邀请。成员名单同步后，页面会显示最新状态。'
         : value.operation === 'decline'
           ? '对方已拒绝群组邀请。'
           : '这是一封群组管理通知，插件会自动处理，不需要回复。'

@@ -32,12 +32,14 @@ const required = [
   'package/docs/aimi2-third-party-mail-guide.md',
   'package/docs/aimi2-permissions-guide.md',
   'package/docs/aimi-network-group-protocol.md',
+  'package/docs/aimi2-dsh-compatibility.md',
   'package/docs/LICENSE',
   'package/docs/NOTICE.md',
   'package/skills/ami-collaboration/SKILL.md',
   'package/skills/git-collaboration/SKILL.md',
   'package/skills/daily-work-report/SKILL.md',
   'package/skills/ami-install/SKILL.md',
+  'package/skills/ami-install/dsh-host-compat.mjs',
   'package/skills/ami-network-update/SKILL.md',
 ]
 for (const file of required) if (!list.split('\n').includes(file)) throw new Error(`Release is missing ${file}`)

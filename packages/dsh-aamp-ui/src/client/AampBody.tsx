@@ -27,6 +27,7 @@ interface AampTaskMessage {
   bodyText?: string
   output?: string
   question?: string
+  receiveOnly?: boolean
   blockedReason?: string
   error?: string
   attachments?: AttachmentView[]
@@ -159,7 +160,12 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     ? path
     : new URL(path.replace(/^\/+/, ''), document.baseURI).toString()
   const response = await fetch(url, { credentials: 'same-origin', ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } })
-  if (!response.ok) throw new Error(await response.text() || response.statusText)
+  if (!response.ok) {
+    const body = await response.text()
+    let detail = body
+    try { detail = JSON.parse(body).error ?? body } catch {}
+    throw new Error(`HTTP ${response.status}: ${detail || response.statusText}`)
+  }
   return response.json() as Promise<T>
 }
 
@@ -300,7 +306,7 @@ function statusTone(status: AampTaskStatus | AampStatusView['connectionState']):
 }
 
 function statusLabel(status: AampTaskStatus | AampStatusView['connectionState'], t: AampBodyProps['t']): string {
-  return status === 'unconfigured' ? '' : t(status)
+  return t(status)
 }
 
 function groupMemberStatusLabel(status: GroupMemberView['status'], t: AampBodyProps['t']): string {
@@ -421,7 +427,7 @@ function MessageCard({ message, isLatest, t }: { message: AampTaskMessage; isLat
   }
   return <details className={`${css.message} ${isSuccessfulReply ? css.messageReply : ''}`} open={isLatest}>
     <summary className={css.messageSummary}>
-      <div className={css.messageHeader}><div className={css.messageKind}><span className={css.messageDot} />{folder === 'inbox' ? t('received') : t('sent')}<span className={css.messageIntent}>{intentLabel(message.intent, t)}</span></div><time className={css.messageDate} dateTime={message.timestamp}>{formatTimestamp(message.timestamp)}</time></div>
+      <div className={css.messageHeader}><div className={css.messageKind}><span className={css.messageDot} />{folder === 'inbox' ? t('received') : t('sent')}<span className={css.messageIntent}>{intentLabel(message.intent, t)}{message.receiveOnly && ' · ' + t('contactReceive')}</span></div><time className={css.messageDate} dateTime={message.timestamp}>{formatTimestamp(message.timestamp)}</time></div>
       <div className={css.messageParticipants}><span>{message.from}</span><span className={css.messageArrow}>→</span><span>{message.to}</span></div>
       {!isLatest && <div className={css.messagePreview}>{messagePreview(text)}</div>}
     </summary>
@@ -443,7 +449,8 @@ function ChannelDetail({ channel, folder, status, workspaces, t, onRefresh, onWo
   const latestTask = [...channel.tasks].sort((left, right) => compareTimestampDescending(left.lastMessageAt, right.lastMessageAt))[0]
   const localReply = allMessages.find(message => message.mailbox === 'outbox' && message.intent === 'task.result' && message.replySource !== undefined)
   const hasReceivedResult = allMessages.some(message => message.mailbox === 'inbox' && message.intent === 'task.result')
-  const replyState = folder === 'outbox'
+  const receiveOnly = hasInbound && messages[0]?.receiveOnly
+  const replyState = receiveOnly ? t('contactReceive') : folder === 'outbox'
     ? t('sent')
     : localReply?.replySource === 'agent'
       ? t('agentAutoReply')
@@ -462,9 +469,9 @@ function ChannelDetail({ channel, folder, status, workspaces, t, onRefresh, onWo
       <Tag tone={statusTone(channel.status)}>{statusLabel(channel.status, t)}</Tag>
     </div>
     <div className={css.detailSummary}><span>{folder === 'inbox' ? t('inbox') : t('outbox')} · {channel.tasks.length} {t('tasksInChannel')}</span><span>{formatTimestamp(messages[0]?.timestamp ?? channel.lastMessageAt)}</span></div>
-    <WorkspaceSelect t={t} workspaces={workspaces} value={channel.workspacePath} onChange={path => { if (latestTask) void onWorkspaceChange(latestTask.taskId, path) }} />
+    {!receiveOnly && <WorkspaceSelect t={t} workspaces={workspaces} value={channel.workspacePath} onChange={path => { if (latestTask) void onWorkspaceChange(latestTask.taskId, path) }} />}
     <div className={css.replyState}><span className={css.replyStateDot} />{replyState}</div>
-    {hasInbound && latestInboundTask && <ReplyComposer t={t} onSent={reply} />}
+    {hasInbound && !receiveOnly && latestInboundTask && <ReplyComposer t={t} onSent={reply} />}
     <div className={css.timeline}>{messages.length === 0 ? <div className={css.empty}>{t('empty')}</div> : messages.map((message, index) => <MessageCard key={`${message.taskId}-${message.messageId}-${messageFolder(message)}`} message={message} isLatest={index === 0} t={t} />)}</div>
     {!hasInbound && <div className={css.detailHint}>{t('waitingForReply')}</div>}
     <details className={css.metaDisclosure}>
@@ -877,14 +884,14 @@ function ContactsPanel({ t }: { t: AampBodyProps['t'] }): ReactNode {
   }
   const runGroupAction = async (path: string, init?: RequestInit): Promise<void> => { await mutate(() => api(path, { method: 'POST', ...init })) }
   const pending = invites.filter(invite => invite.status === 'pending')
-  const confirming = groups.filter(group => group.state === 'pending')
+  const accepted = groups.filter(group => group.state === 'pending')
   const visibleGroups = groups.filter(group => group.state === 'active')
   return <section className={css.contactsPage} aria-label={t('contacts')}>
     <div className={css.composeHeader}><div><div className={css.pageTitle}>{t('contacts')}</div></div><Button size="sm" onClick={() => { void load() }}>{t('refresh')}</Button></div>
     {error !== undefined && <div className={css.errorNotice}>{error}</div>}
     <section className={css.contactsSection} aria-label={t('groupInvites')}>
       <div className={css.panelTitle}>{t('groupInvites')}</div>
-      {!pending.length && !confirming.length && <div className={css.groupMeta}>{t('groupInvitesEmpty')}</div>}
+      {!pending.length && !accepted.length && <div className={css.groupMeta}>{t('groupInvitesEmpty')}</div>}
       {pending.map(invite => {
         const path = `/api/ami/aamp/group-invites/${encodeURIComponent(invite.invitationId)}`
         const sending = accepting === invite.invitationId
@@ -900,8 +907,8 @@ function ContactsPanel({ t }: { t: AampBodyProps['t'] }): ReactNode {
           </div>
         </article>
       })}
-      {confirming.map(group => <article className={css.inviteCard} key={group.groupId}>
-        <div className={css.groupCardHeader}><strong>{group.name}</strong><Tag tone="neutral">{t('groupConfirming')}</Tag></div>
+      {accepted.map(group => <article className={css.inviteCard} key={group.groupId}>
+        <div className={css.groupCardHeader}><strong>{group.name}</strong><Tag tone="neutral">{t('groupAccepted')}</Tag></div>
         <div className={css.groupMeta}>{t('groupOwner')}: {group.groupOwnerEmail}</div>
       </article>)}
     </section>
@@ -945,8 +952,15 @@ export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
   }
   const load = async (): Promise<void> => {
     try {
-      const [nextStatus, nextTasks, nextWorkspaces, nextScheduledTasks] = await Promise.all([api<AampStatusView>('/api/ami/aamp/status'), api<TaskResponse>('/api/ami/aamp/tasks'), api<WorkspaceResponse>('/api/ami/aamp/workspaces'), api<ScheduledTaskResponse>('/api/ami/aamp/scheduled-tasks')])
-      setStatus(nextStatus); setTasks(nextTasks.tasks); setWorkspaces(nextWorkspaces.workspaces); setScheduledTasks(nextScheduledTasks.tasks); setError(undefined)
+      const updates = await Promise.allSettled([
+        api<AampStatusView>('/api/ami/aamp/status').then(setStatus),
+        api<TaskResponse>('/api/ami/aamp/tasks').then(result => setTasks(result.tasks)),
+        api<WorkspaceResponse>('/api/ami/aamp/workspaces').then(result => setWorkspaces(result.workspaces)),
+        api<ScheduledTaskResponse>('/api/ami/aamp/scheduled-tasks').then(result => setScheduledTasks(result.tasks)),
+      ])
+      const failure = updates.find(result => result.status === 'rejected')
+      if (failure) throw failure.reason
+      setError(undefined)
     } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)) }
   }
   useEffect(() => {
@@ -1028,8 +1042,9 @@ export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
   return <div className={css.root}>
     <header className={css.topbar}>
       <div className={css.brand}><div className={css.brandMark}><IconChecklistOutlineRegular size={20} /></div><div className={css.brandCopy}><div className={css.brandTitleRow}><div className={css.brandName}>{t('type.label')}</div>{status !== undefined && <select className={css.workspaceHeaderSelect} aria-label={t('workspace')} disabled={workspaceSwitching} value={status.workspacePath ?? ''} onChange={event => { void setDefaultWorkspace(event.target.value).catch(caught => { setError(caught instanceof Error ? caught.message : String(caught)) }) }}><option value="">{t('workspaceDefault')}</option>{workspaces.map(workspace => <option value={workspace.path} key={workspace.id}>{workspace.title}</option>)}</select>}</div>{status !== undefined && <div className={css.brandAddress}>{status.email}</div>}{status?.mailCapabilities ? <div className={css.brandGroup}>{t('mailCapabilities')}：{t('mailAuthentication')} {capabilityLabel(status.mailCapabilities.authentication, t)} · {t('mailSending')} {capabilityLabel(status.mailCapabilities.sending, t)} · {t('mailReceiving')} {capabilityLabel(status.mailCapabilities.receiving, t)} · {t('mailAamp')} {capabilityLabel(status.mailCapabilities.aamp, t)}</div> : null}</div></div>
-      <div className={css.topbarActions}>{status !== undefined && status.connectionState !== 'unconfigured' && <span className={`${css.connection} ${css[`connection_${status.connectionState}`]}`}><span className={css.connectionDot} />{statusLabel(status.connectionState, t)}</span>}<button className={css.settingsButton} type="button" aria-label={t('settings')} title={t('settings')} onClick={() => { setShowSettings(true); setShowScheduledTasks(false) }}>⚙</button><div className={css.taskActions}><Button variant="primary" onClick={() => { setShowScheduledTasks(true); setShowSettings(false); setNewTask(undefined) }}>{t('scheduledTasks')}</Button><Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} onClick={() => { startNewTask(); setShowScheduledTasks(false) }}>{t('newTask')}</Button></div></div>
+      <div className={css.topbarActions}>{status !== undefined && <span className={`${css.connection} ${css[`connection_${status.connectionState}`]}`}><span className={css.connectionDot} />{statusLabel(status.connectionState, t)}</span>}<button className={css.settingsButton} type="button" aria-label={t('settings')} title={t('settings')} onClick={() => { setShowSettings(true); setShowScheduledTasks(false) }}>⚙</button><div className={css.taskActions}><Button variant="primary" onClick={() => { setShowScheduledTasks(true); setShowSettings(false); setNewTask(undefined) }}>{t('scheduledTasks')}</Button><Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} onClick={() => { startNewTask(); setShowScheduledTasks(false) }}>{t('newTask')}</Button></div></div>
     </header>
+    {error !== undefined && <div role="alert" className={css.notice}>{t('loadFailed')}: {error}</div>}
     {status?.lastError !== undefined && <div className={css.notice}>{status.lastError}</div>}
     {showSettings ? <SettingsPanel t={t} onClose={() => { setShowSettings(false) }} onSaved={load} /> : showScheduledTasks ? <ScheduledTasksPanel t={t} tasks={scheduledTasks} openSession={openSession} onClose={() => { setShowScheduledTasks(false) }} onRefresh={load} /> : newTask !== undefined ? <NewTask t={t} initial={newTask} workspaces={workspaces} defaultWorkspacePath={status?.workspacePath} onCancel={() => { setNewTask(undefined) }} onSent={() => { setNewTask(undefined); void load() }} onPending={request => { setNewTask(undefined); setPendingApproval(request) }} /> : (
       <div className={css.mailbox}>
@@ -1042,7 +1057,6 @@ export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
           <Navigation folder={folder} filter={filter} channels={channels} t={t} onFolder={next => { setActivePage('mailbox'); setFolder(next) }} onFilter={setFilter} />
       <main className={css.mailboxMain}>
         <div className={css.mailboxToolbar}><div><div className={css.pageTitle}>{folder === 'inbox' ? t('inbox') : t('outbox')}</div><div className={css.subtle}>{visibleChannels.length} · {filter === 'open' ? t('open') : filter === 'completed' ? t('completedTasks') : t('all')}</div></div><div className={css.toolbarActions}><input className={css.searchInput} value={search[folder]} placeholder={t('searchPlaceholder')} aria-label={t('searchPlaceholder')} onChange={event => { setSearch(current => ({ ...current, [folder]: event.target.value })) }} /><Button size="sm" icon={<IconRefreshOutlineRegular size={16} />} aria-label={t('refresh')} onClick={() => { void load() }}>{t('refresh')}</Button></div></div>
-        {error !== undefined && <div className={css.notice}>{t('loadFailed')}: {error}</div>}
         <div className={css.content} data-ami-region="mailbox-content">
           <div className={css.list} data-ami-region="task-list">{visibleChannels.length === 0 ? <div className={css.empty}>{t('empty')}</div> : visibleChannels.map(channel => { const folderMessages = channel.tasks.flatMap(task => folder === 'inbox' ? task.messages : taskMessages(task, 'outbox')).filter(hasMessageText); const latest = [...folderMessages].sort((left, right) => compareTimestampDescending(left.timestamp, right.timestamp))[0]; return <button className={`${css.task} ${channel.channelId === selectedId ? css.taskSelected : ''}`} type="button" key={channel.channelId} onClick={() => { setSelectedId(channel.channelId) }}><div className={css.taskHeader}><div className={css.taskIdentity}><span className={css.avatar}>{peerInitial(channel.peer)}</span><span className={css.taskPeer}>{channel.peer}</span></div><span className={css.taskDate}>{formatTimestamp(latest?.timestamp ?? channel.lastMessageAt)}</span></div><div className={css.taskSubject}><span>{channel.title}</span><Tag tone={statusTone(channel.status)}>{statusLabel(channel.status, t)}</Tag></div><span className={css.taskPreview}>{folder === 'inbox' ? t('from') : t('to')} · {messagePreview(latest ? messageText(latest) : '')}</span></button> })}</div>
           {selected === undefined ? <div className={css.emptyDetail} data-ami-region="task-detail">{t('selectTask')}</div> : <div data-ami-region="task-detail"><ChannelDetail channel={selected} folder={folder} status={status} workspaces={workspaces} t={t} onRefresh={load} onWorkspaceChange={setTaskWorkspace} onPending={request => { setPendingApproval(request) }} openSession={openSession} /></div>}

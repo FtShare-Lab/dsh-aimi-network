@@ -1,4 +1,4 @@
-import { Service, type Context, type Volatile } from '@deepseek-ai/cordis'
+import { Context, Service, type Volatile } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-client-connection'
@@ -19,6 +19,7 @@ import type { AampClient, TaskAck, TaskDispatch, TaskHelp, TaskResult } from 'aa
 import { AampClient as AampClientImpl } from 'aamp-sdk'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, stat } from 'node:fs/promises'
+import type { IncomingMessage } from 'node:http'
 import { homedir } from 'node:os'
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,7 +28,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { brandString } from './dsh-runtime-types.ts'
 import { aampDomain, type AllowedSenderRecord, type AampPreferences, type AttachmentRecord, type ChannelRecord, type DeliveryRecord, type GroupInviteRecord, type GroupMemberRecord, type GroupRecord, type ScheduledTaskRecord, type SharedMemoryQueueRecord, type ThreadRecord } from './storage.ts'
 import { GroupAccessDeniedError, GroupDirectoryUnavailableError, GroupResolver, type GroupContext } from './group-context.ts'
-import { allowedSenderKey, isMailboxAddress, senderIsAllowed } from './local-allowlist.ts'
+import { allowedSenderKey, isMailboxAddress } from './local-allowlist.ts'
 import { createGroupEnvelope, generateGroupKeyPair, groupMailHeaders, groupMailSubject, groupMailText, parseGroupMail, verifyGroupEnvelope, type GroupEnvelope, type GroupMailMessage } from './group-protocol.ts'
 import { SharedMemoryBridge, type SharedMemoryRequest } from './shared-memory.ts'
 import type {
@@ -445,10 +446,6 @@ function helpMessage(help: TaskHelp): string {
   return `来自 ${help.from} 的任务求助\n\n问题：${help.question}\n阻塞原因：${help.blockedReason}${options}`
 }
 
-function ackMessage(ack: TaskAck): string {
-  return `任务 ${ack.taskId} 已被 ${ack.from} 接收。`
-}
-
 export function normalizeDailyReportTime(value: string | undefined, fallback = '18:00:00'): string {
   const normalized = normalizeScheduleTime(value?.slice(0, 5), fallback.slice(0, 5))
   return `${normalized}:00`
@@ -647,6 +644,59 @@ export function volatileConfigRequiresActivation(paths: readonly (readonly strin
 
 type RuntimeAampClient = AampClient | ImapAampClient
 
+/**
+ * DSH 2.x exposed requestRejection() on the connection service. DSH 3.x
+ * replaced it with admit(), which also performs the same Host/Origin fence
+ * and browser-session authentication. Keep this conversion at the adapter
+ * boundary so the AAMP routes and business logic stay version independent.
+ */
+export function connectionRequestRejection(connection: unknown, request: IncomingMessage, peer?: unknown): number | undefined {
+  // DSH 3.x authenticates a WebRoute before invoking its handler and passes
+  // the admitted Peer as the third argument. Re-admitting the raw request
+  // here loses the original authority (the adapter's synthetic URL has no
+  // trusted host) and turns every authenticated request into a 400. DSH 2.x
+  // has no Peer argument, so retain the request-level fallback below.
+  if (peer !== undefined) return undefined
+  if (typeof connection !== 'object' || connection === null) return 401
+  const value = connection as {
+    requestRejection?: (request: unknown) => number | undefined
+    admit?: (request: {
+      headers: IncomingMessage['headers']
+      method?: string
+      url: URL
+      transport: 'http'
+      socket?: { destroyed: boolean }
+    }) => { rejection?: number }
+  }
+  if (typeof value.requestRejection === 'function') return value.requestRejection(request)
+  if (typeof value.admit === 'function') {
+    const admitted = value.admit({
+      headers: request.headers,
+      method: request.method,
+      url: new URL(request.url ?? '/', 'http://dsh'),
+      transport: 'http',
+      socket: request.socket === undefined ? undefined : { destroyed: request.socket.destroyed },
+    })
+    return admitted.rejection
+  }
+  return 401
+}
+
+type HostRootContext = Context & { loader: { await(): Promise<unknown> } }
+
+/** Resolve the root loader across the two Cordis context shapes used by dsh. */
+export function resolveHostRoot(ctx: Context): HostRootContext {
+  const rootSymbol = (Context as unknown as { root?: symbol }).root
+  const root = rootSymbol === undefined
+    ? (ctx as Context & { root?: HostRootContext }).root
+    : Reflect.get(ctx, rootSymbol) as HostRootContext | undefined
+  const candidate = root ?? ctx as HostRootContext
+  if (candidate.loader === undefined || typeof candidate.loader.await !== 'function') {
+    throw new Error('AAMP could not resolve the dsh root loader')
+  }
+  return candidate
+}
+
 /** dsh adapter that maps AAMP task events onto durable dsh Sessions. */
 export default class DshAampAdapter extends Service {
   static inject = [
@@ -730,10 +780,10 @@ export default class DshAampAdapter extends Service {
       return domain
     })
     const runtime = ctx as Context & {
-      root: Context & { loader: { await(): Promise<unknown> } }
       on(name: string, listener: (...args: unknown[]) => void): void
     }
-    this.startPromise = runtime.root.loader.await().then(() => this.activate())
+    const root = resolveHostRoot(ctx)
+    this.startPromise = root.loader.await().then(() => this.activate())
     this.activationQueue = this.startPromise.catch(() => {})
     runtime.on('loader/volatile-update', (...args: unknown[]) => {
       const paths = args[0]
@@ -1214,6 +1264,9 @@ export default class DshAampAdapter extends Service {
       .map(([, record]) => record)
       .find(record => record.taskId === taskId && record.intent === 'task.dispatch' && record.from !== email)
     if (!original) throw new Error(`No inbound AAMP task found for ${taskId}`)
+    if (original.status !== 'failed' || !this.belongsToOwner(original.ownerEmail) || !this.senderIsAllowed(original.from, original)) {
+      throw new Error('只能重试有执行权限的失败任务')
+    }
     await this.dispatchInbound({
       protocolVersion: '1.1',
       taskId,
@@ -1526,7 +1579,7 @@ export default class DshAampAdapter extends Service {
       imapPort: input.imapPort === undefined ? readConfig(this.config.imapPort) : input.imapPort,
       imapSecure: input.imapSecure === undefined ? readConfig(this.config.imapSecure) : input.imapSecure,
       imapMailbox: input.imapMailbox === undefined ? readTextConfig(this.config.imapMailbox) : input.imapMailbox.trim(),
-      ...(workspacePath ? { workspacePath } : {}),
+      ...(input.workspacePath?.trim() ? { workspacePath } : {}),
       sendApprovalMode: input.sendApprovalMode ?? this.sendApprovalMode(),
       agentInitiativeLevel: input.agentInitiativeLevel ?? this.agentInitiativeLevel(),
       inboundPermissionMode: input.inboundPermissionMode ?? readConfig(this.config.inboundPermissionMode),
@@ -1902,6 +1955,7 @@ export default class DshAampAdapter extends Service {
         ...(record.bodyText ? { bodyText: record.bodyText } : {}),
         ...(record.output ? { output: record.output } : {}),
         ...(record.question ? { question: record.question } : {}),
+        ...(mailbox === 'inbox' && !record.sessionId && record.status === 'delivered' ? { receiveOnly: true } : {}),
         ...(record.blockedReason ? { blockedReason: record.blockedReason } : {}),
         ...(record.error ? { error: record.error } : {}),
         ...(record.attachments?.length ? { attachments: record.attachments } : {}),
@@ -2553,18 +2607,12 @@ export default class DshAampAdapter extends Service {
   }
 
   private allowedSenderList(): string[] {
-    const owner = this.ownerEmail()
-    if (!owner || this.domain === undefined) return []
-    return [...this.allowedSenders().entries()]
-      .map(([, record]) => record as AllowedSenderRecord)
-      .filter(record => normalizeMailbox(record.ownerEmail) === owner)
-      .map(record => normalizeMailbox(record.senderEmail))
-      .sort()
+    return this.contactRecords().filter(record => record.permission === 'execute').map(record => normalizeMailbox(record.senderEmail))
   }
 
   private contactRecords(): AllowedSenderRecord[] {
     const owner = this.ownerEmail()
-    if (!owner || this.domain === undefined) return []
+    if (!owner || typeof this.domain?.table !== 'function') return []
     return [...this.allowedSenders().entries()]
       .map(([, record]) => record as AllowedSenderRecord)
       .filter(record => normalizeMailbox(record.ownerEmail) === owner)
@@ -2620,6 +2668,7 @@ export default class DshAampAdapter extends Service {
     const timestamp = now()
     const key = allowedSenderKey(owner, sender)
     const existing = this.allowedSenders().get(key)
+    if (existing && (existing.permission ?? 'execute') === permission) return
     await this.allowedSenders().put(key, {
       ownerEmail: owner,
       senderEmail: sender,
@@ -2644,25 +2693,25 @@ export default class DshAampAdapter extends Service {
     return this.listContacts()
   }
 
-  private senderIsAllowed(sender: string): boolean {
-    // Inbound dispatch is only called after activation opened the domain. The
-    // undefined branch keeps isolated unit seams usable before activation.
-    if (this.domain === undefined) return true
-    if (typeof (this.domain as unknown as { table?: unknown }).table !== 'function') return true
-    return this.contactPermission(sender) === 'execute'
+  private senderIsAllowed(sender: string, event?: unknown): boolean {
+    return this.contactPermission(sender, event) === 'execute'
   }
 
-  private contactPermission(sender: string): 'receive' | 'execute' | undefined {
+  private contactPermission(sender: string, event?: unknown): 'receive' | 'execute' | undefined {
     const normalized = normalizeMailbox(sender)
     const record = this.contactRecords().find(item => normalizeMailbox(item.senderEmail) === normalized)
-    return record?.permission ?? (senderIsAllowed(sender, this.allowedSenderList()) ? 'execute' : undefined)
+    if (!record) return undefined
+    // IMAP INTERNALDATE predates the current grant for mail imported from an
+    // existing mailbox. Replaying that mail must not retroactively authorize it.
+    if (event && record.permission === 'execute' && Date.parse(eventTimestamp(event)) < Date.parse(record.updatedAt)) return 'receive'
+    return record.permission
   }
 
   private async ensureReceiveContact(email: string): Promise<void> {
     const normalized = normalizeMailbox(email)
     if (!isMailboxAddress(normalized) || !this.ownerEmail() || normalized === this.ownerEmail()) return
     const existing = this.contactRecords().find(record => normalizeMailbox(record.senderEmail) === normalized)
-    if (existing?.permission === 'execute') return
+    if (existing) return
     await this.setContactPermission(normalized, 'receive')
   }
 
@@ -2883,25 +2932,51 @@ export default class DshAampAdapter extends Service {
       ...group.members.filter(member => member.status === 'active').map(member => member.email),
       ...extraRecipients.map(normalizeMailbox),
     ])].filter(email => email !== normalizeMailbox(group.groupOwnerEmail))
-    for (const recipient of recipients) {
-      await this.sendGroupEnvelope(recipient, {
-        operation: 'sync',
-        groupId: group.groupId,
-        groupName: group.name,
-        groupOwnerEmail: group.groupOwnerEmail,
-        ownerPublicKey: group.ownerPublicKey ?? group.signingPublicKey ?? '',
-        groupVersion: group.version,
-        members: group.members,
-        signingPrivateKey: group.signingPrivateKey,
-      })
-    }
+    await this.sendRoster(group, recipients)
+  }
+
+  private async sendRoster(group: GroupRecord, recipients: string[]): Promise<void> {
+    const sent = await Promise.allSettled(recipients.map(async recipient => {
+      const key = `sync:${this.groupKey(group.groupId, group.ownerEmail)}:${recipient}`
+      const events = this.groupEvents()
+      try {
+        await this.sendGroupEnvelope(recipient, {
+          operation: 'sync',
+          groupId: group.groupId,
+          groupName: group.name,
+          groupOwnerEmail: group.groupOwnerEmail,
+          ownerPublicKey: group.ownerPublicKey ?? group.signingPublicKey ?? '',
+          groupVersion: group.version,
+          members: group.members,
+          signingPrivateKey: group.signingPrivateKey,
+        })
+      } catch (error) {
+        await events.put(key, {
+          ownerEmail: group.ownerEmail, groupId: group.groupId, operation: 'sync-failed',
+          messageId: recipient, receivedAt: now(),
+        })
+        throw error
+      }
+      if (events.get(key)) await events.delete(key)
+    }))
+    const failed = sent.flatMap((result, index) => result.status === 'rejected' ? [recipients[index]] : [])
+    if (failed.length) throw new Error('群组名单发送失败：' + failed.join('、'))
   }
 
   async syncGroup(groupId: string): Promise<Record<string, unknown>> {
     await this.startPromise
     const group = this.groupRecord(groupId)
     if (group.state !== 'active' && group.state !== 'pending') throw new Error('当前群组状态不支持同步')
-    // A manual refresh consumes incoming changes; only membership changes publish rosters.
+    // Retry only undelivered changes, never broadcast an unchanged roster.
+    if (group.localRole === 'owner') await this.withGroupChange(groupId, async () => {
+      const latest = this.groupRecord(groupId)
+      if (latest.state !== 'active') return
+      const failed = [...this.groupEvents().entries()].map(([, event]) => event)
+        .filter(event => event.operation === 'sync-failed' && event.ownerEmail === latest.ownerEmail && event.groupId === groupId)
+        .map(event => event.messageId)
+        .filter(email => latest.members.some(member => member.email === email && member.status === 'active'))
+      if (failed.length) await this.sendRoster(latest, failed)
+    })
     if (this.groupClient) await this.groupClient.refresh()
     else if (this.client instanceof ImapAampClient) await this.client.refreshGroups()
     return this.groupView(this.groupRecord(groupId))
@@ -3019,8 +3094,8 @@ export default class DshAampAdapter extends Service {
         await this.groups().put(this.groupKey(group.groupId, owner), { ...group, members: group.members.map(item => item.email === sender ? { ...item, status: 'removed' as const } : item), updatedAt: now() })
       } else {
         const next: GroupRecord = { ...group, version: group.version + 1, members: group.members.map(item => item.email === sender ? { ...item, status: 'active' as const } : item), updatedAt: now() }
-        await this.groups().put(this.groupKey(group.groupId, owner), next)
         await this.ensureReceiveContact(sender)
+        await this.groups().put(this.groupKey(group.groupId, owner), next)
         await this.broadcastGroupSync(next)
       }
     } else if (envelope.operation === 'sync') {
@@ -3045,8 +3120,8 @@ export default class DshAampAdapter extends Service {
             createdAt: current.createdAt,
             updatedAt: now(),
           }
-          await this.groups().put(this.groupKey(envelope.groupId, owner), group)
           for (const member of envelope.members.filter(member => member.status === 'active')) await this.ensureReceiveContact(member.email)
+          await this.groups().put(this.groupKey(envelope.groupId, owner), group)
           const invite = [...this.groupInvites().entries()].map(([, record]) => record as GroupInviteRecord).find(record => record.groupId === envelope.groupId && record.ownerEmail === owner && record.status === 'accepted')
           if (invite) await this.groupInvites().put(`${owner}\n${invite.invitationId}`, { ...invite, status: 'active', updatedAt: now() })
         } else if (localMember?.status !== 'invited') {
@@ -3614,7 +3689,7 @@ export default class DshAampAdapter extends Service {
     const filtered = tasks
       .map(task => ({
         ...task,
-        messages: task.messages.filter(message => localDate(message.timestamp, timeZone) === date),
+        messages: task.messages.filter(message => !message.receiveOnly && localDate(message.timestamp, timeZone) === date),
       }))
       .filter(task => task.messages.length > 0)
       .map(task => ({
@@ -3867,10 +3942,18 @@ export default class DshAampAdapter extends Service {
       this.ctx.logger.warn(`aamp: ignored task ${task.taskId} addressed to ${task.to}; current mailbox is ${email ?? 'unconfigured'}`)
       return
     }
+    // A receive-only contact remains visible in the local mailbox, but its
+    // task must never create a session, receive an ACK, call the model, or
+    // enter the execution path.
+    if (this.hasDeliveredInboundDispatch(task.taskId)) return
+    if (this.contactPermission(task.from, task) === 'receive') {
+      await this.recordReceiveOnlyDispatch(task)
+      return
+    }
     const active = this.activeDispatches.get(task.messageId)
     if (active) return active
     const groupContext = await this.authorizeInboundDispatch(task)
-    if (groupContext === undefined) return
+    if (groupContext === undefined || !this.senderIsAllowed(task.from, task)) return
     await this.sendValidatedDispatchAck(task)
     const processing = this.processDispatch(task)
       .catch(async error => {
@@ -3897,6 +3980,35 @@ export default class DshAampAdapter extends Service {
       })
     this.activeDispatches.set(task.messageId, processing)
     return processing
+  }
+
+  private async recordReceiveOnlyDispatch(task: TaskDispatch): Promise<void> {
+    const inboundKey = this.deliveryKey(task.messageId, 'inbox')
+    if (this.deliveries().get(inboundKey) !== undefined) return
+    const timestamp = eventTimestamp(task)
+    await this.deliveries().put(inboundKey, {
+      ...(this.ownerEmail() ? { ownerEmail: this.ownerEmail() } : {}),
+      messageId: task.messageId,
+      taskId: task.taskId,
+      intent: task.intent,
+      mailbox: 'inbox',
+      status: 'delivered',
+      title: task.title || task.subject,
+      bodyText: task.bodyText,
+      blockedReason: '联系人权限为仅收件，未触发 Agent。',
+      ...(task.attachments?.length ? {
+        attachments: task.attachments.map(attachment => ({
+          filename: attachment.filename,
+          contentType: attachment.contentType,
+          size: attachment.size,
+          blobId: attachment.blobId,
+        })),
+      } : {}),
+      from: task.from,
+      to: task.to,
+      receivedAt: timestamp,
+      updatedAt: now(),
+    })
   }
 
   private runInbound(key: string, operation: () => Promise<void>, propagateErrors = false): Promise<void> {
@@ -3956,7 +4068,7 @@ export default class DshAampAdapter extends Service {
   }
 
   private async authorizeInboundDispatch(task: TaskDispatch): Promise<GroupContext | undefined> {
-    if (!this.senderIsAllowed(task.from)) {
+    if (!this.senderIsAllowed(task.from, task)) {
       this.ctx.logger.warn(`aamp: rejected inbound task ${task.taskId} from ${normalizeMailbox(task.from)}; sender is not on the local allowlist`)
       return undefined
     }
@@ -4102,10 +4214,11 @@ export default class DshAampAdapter extends Service {
     }
   }
 
-  private storedParts(groupId: string): Array<{ part: ParsedBodyPart; record: DeliveryRecord }> {
+  private storedParts(groupId: string, task: TaskDispatch): Array<{ part: ParsedBodyPart; record: DeliveryRecord }> {
     return [...this.deliveries().entries()]
       .map(([, record]) => record)
-      .filter(record => record.intent === 'task.dispatch.part')
+      .filter(record => record.intent === 'task.dispatch.part' && this.belongsToOwner(record.ownerEmail)
+        && normalizeMailbox(record.from) === normalizeMailbox(task.from) && normalizeMailbox(record.to) === normalizeMailbox(task.to))
       .flatMap(record => {
         const part = parseBodyPart(record.bodyText ?? '')
         return part?.groupId === groupId ? [{ part, record }] : []
@@ -4133,7 +4246,7 @@ export default class DshAampAdapter extends Service {
       updatedAt: now(),
     })
     if (truncated) throw new Error(`AAMP part ${part.index}/${part.total} of ${part.groupId} was truncated and was not delivered`)
-    const stored = this.storedParts(part.groupId)
+    const stored = this.storedParts(part.groupId, task)
     const total = stored[0]?.part.total
     if (total === undefined || stored.length !== total || stored.some(item => item.part.total !== total)) return
     if (stored.some(item => partWasTruncated(item.part))) throw new Error(`AAMP part group ${part.groupId} was truncated and was not delivered`)
@@ -4162,7 +4275,7 @@ export default class DshAampAdapter extends Service {
   private async acknowledgeExtraParts(stored: Array<{ part: ParsedBodyPart; record: DeliveryRecord }>, canonicalTaskId: string): Promise<void> {
     if (!this.client) return
     for (const item of stored) {
-      if (item.part.index === 1) continue
+      if (item.part.index === 1 || !this.senderIsAllowed(item.record.from, item.record)) continue
       try {
         await this.client.sendResult({
           to: item.record.from,
@@ -4191,11 +4304,7 @@ export default class DshAampAdapter extends Service {
   private async dispatchInbound(task: TaskDispatch, persistedAttachments?: AttachmentRecord[]): Promise<void> {
     const groupContext = await this.authorizeInboundDispatch(task)
     if (groupContext === undefined) return
-    // A replay can arrive with a new Message-ID. Once this task already has a
-    // result, or historical reconcile is replaying a delivered dispatch, do not
-    // wake the session or send another result.
-    if (this.hasOutboundResult(task.taskId)) return
-    if (this.historicalAckSuppressions > 0 && this.hasDeliveredInboundDispatch(task.taskId)) return
+    if (this.hasOutboundResult(task.taskId) || this.hasDeliveredInboundDispatch(task.taskId)) return
     const inboundKey = this.deliveryKey(task.messageId, 'inbox')
     const timestamp = eventTimestamp(task)
     const updatedAt = now()
@@ -4206,6 +4315,7 @@ export default class DshAampAdapter extends Service {
     const title = task.title || task.subject || thread?.title || `AAMP ${task.taskId}`
     const workspacePath = thread?.workspacePath ?? await this.defaultWorkspacePath()
     const sessionKey = task.sessionKey ?? thread?.sessionKey
+    if (!this.senderIsAllowed(task.from, task)) return
     const channel = this.domain === undefined
       ? {
           channelId: thread?.channelId ?? channelIdFor(channelKeyFor(task.from, title, sessionKey, groupContext.groupIds[0])),
@@ -4256,7 +4366,9 @@ export default class DshAampAdapter extends Service {
       channelId: channel.channelId,
       sessionId,
     })
+    if (!this.senderIsAllowed(task.from, task)) return
     const resolved = await this.resolveAgent(sessionId)
+    if (!this.senderIsAllowed(task.from, task)) return
     this.applyInboundPermissions(resolved.agent.session)
     const message = createUserMessage({
       content: [{ type: 'text', text: taskMessage(task, attachments) }],
@@ -4318,12 +4430,14 @@ export default class DshAampAdapter extends Service {
     const attachments = result.attachments?.length
       ? await downloadReceivedAttachments(this.requireClient(), result.attachments, result.taskId, this.config.maxAttachmentBytes)
       : []
-    await this.deliverToThread(result.taskId, result.from, result.messageId, resultMessage(result, attachments), receivedAt)
+    const receiveOnly = !this.senderIsAllowed(result.from, result)
     if (result.messageId) await this.recordInbound(result.messageId, result.taskId, result.intent, result.from, result.to, {
       output: result.output,
       resultStatus: result.status,
       ...(attachments.length ? { attachments } : {}),
-    }, receivedAt)
+    }, receivedAt, receiveOnly)
+    if (receiveOnly) return
+    await this.deliverToThread(result.taskId, result.from, result.messageId, resultMessage(result, attachments), receivedAt)
     const thread = this.threads().get(result.taskId)
     const channelId = thread?.channelId
     const sessionId = thread?.sessionId
@@ -4347,12 +4461,14 @@ export default class DshAampAdapter extends Service {
     if (!await this.authorizeRelatedEvent(help.taskId, help.from, help.to)) return
     if (help.messageId && this.deliveries().get(this.deliveryKey(help.messageId, 'inbox'))?.status === 'delivered') return
     const receivedAt = eventTimestamp(help)
-    await this.deliverToThread(help.taskId, help.from, help.messageId, helpMessage(help), receivedAt)
+    const receiveOnly = !this.senderIsAllowed(help.from, help)
     if (help.messageId) await this.recordInbound(help.messageId, help.taskId, help.intent, help.from, help.to, {
       question: help.question,
       blockedReason: help.blockedReason,
       resultStatus: 'help_needed',
-    }, receivedAt)
+    }, receivedAt, receiveOnly)
+    if (receiveOnly) return
+    await this.deliverToThread(help.taskId, help.from, help.messageId, helpMessage(help), receivedAt)
     const thread = this.threads().get(help.taskId)
     const channelId = thread?.channelId
     const sessionId = thread?.sessionId
@@ -4385,9 +4501,8 @@ export default class DshAampAdapter extends Service {
       await this.deliveries().put(key, { ...record, status: 'delivered', updatedAt: timestamp })
     }
     const thread = this.threads().get(ack.taskId)
-    if (thread) await this.deliverToThread(ack.taskId, ack.from, ack.messageId, ackMessage(ack), receivedAt)
-    // The inbox record is what the guard above checks. Without it, reconcileRecentEmails
-    // emits the same task.ack on every activation and deliverToThread posts it again.
+    if (!this.senderIsAllowed(ack.from, ack)) return
+    // Delivery receipts update the ledger only. They are not Agent input.
     if (ack.messageId && thread) await this.recordInbound(ack.messageId, ack.taskId, ack.intent, ack.from, ack.to, {}, receivedAt)
     if (thread && ack.messageId) {
       const owner = this.ownerEmail()
@@ -4464,7 +4579,9 @@ export default class DshAampAdapter extends Service {
       this.ctx.logger.warn(`aamp: ignoring ${taskId} because no local Session mapping exists`)
       return
     }
+    if (!this.senderIsAllowed(from)) return
     const resolved = await this.resolveAgent(thread.sessionId)
+    if (!this.senderIsAllowed(from)) return
     this.applyInboundPermissions(resolved.agent.session)
     const message = createUserMessage({
       content: [{ type: 'text', text }],
@@ -4498,8 +4615,9 @@ export default class DshAampAdapter extends Service {
     to: string,
     extra: Pick<DeliveryRecord, 'attachments' | 'output' | 'question' | 'blockedReason' | 'resultStatus'> = {},
     receivedAt = now(),
+    receiveOnly = false,
   ): Promise<void> {
-    const thread = this.threads().get(taskId)
+    const thread = receiveOnly ? undefined : this.threads().get(taskId)
     await this.deliveries().put(this.deliveryKey(messageId, 'inbox'), {
       ...(this.ownerEmail() ? { ownerEmail: this.ownerEmail() } : {}),
       ...(thread?.groupId ? { groupId: thread.groupId } : {}),
@@ -4544,8 +4662,9 @@ export default class DshAampAdapter extends Service {
     const currentEmail = this.ownerEmail()
     if (!currentEmail || normalizeMailbox(to) !== currentEmail) return false
     const thread = this.threads().get(taskId)
-    if (!thread) return false
+    if (!thread || normalizeMailbox(thread.peer) !== normalizeMailbox(from)) return false
     if (thread.ownerEmail !== undefined && normalizeMailbox(thread.ownerEmail) !== currentEmail) return false
+    if (this.contactPermission(from) === 'receive') return thread.groupId === undefined
     try {
       const context = await this.authorizeThreadExchange(thread, currentEmail, from, 'inbound')
       return thread.groupId === undefined || context.groupIds.includes(thread.groupId) || context.targetGroupId === thread.groupId
@@ -5122,8 +5241,8 @@ export default class DshAampAdapter extends Service {
     const route = {
       kind: 'prefix' as const,
       path: '/api/ami/aamp',
-      handler: async (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => {
-        const rejection = connection.requestRejection(req)
+      handler: async (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, peer?: unknown) => {
+        const rejection = connectionRequestRejection(connection, req, peer)
         if (rejection !== undefined) {
           res.writeHead(rejection)
           res.end(rejection === 401 ? 'unauthorized' : 'forbidden')
@@ -5531,8 +5650,8 @@ export default class DshAampAdapter extends Service {
     const dashboardAssetRoute = {
       kind: 'prefix' as const,
       path: '/images',
-      handler: async (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => {
-        const rejection = connection.requestRejection(req)
+      handler: async (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, peer?: unknown) => {
+        const rejection = connectionRequestRejection(connection, req, peer)
         if (rejection !== undefined) {
           res.writeHead(rejection)
           res.end(rejection === 401 ? 'unauthorized' : 'forbidden')
