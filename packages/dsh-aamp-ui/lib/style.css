@@ -1438,6 +1438,23 @@
   display: grid;
 }
 
+.w_QmIa_profileEditor {
+  gap: 8px;
+  padding-top: 4px;
+  display: grid;
+}
+
+.w_QmIa_profileEditor .w_QmIa_textarea {
+  min-height: 110px;
+}
+
+.w_QmIa_profileActions {
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  display: flex;
+}
+
 .w_QmIa_memberList {
   gap: 6px;
   display: grid;

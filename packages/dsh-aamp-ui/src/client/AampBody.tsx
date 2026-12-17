@@ -125,6 +125,7 @@ type ContactPermission = 'receive' | 'execute'
 interface ContactView { email: string; permission: ContactPermission; createdAt: string; updatedAt: string }
 interface GroupMemberView { email: string; role: 'owner' | 'member'; status: 'invited' | 'active' | 'left' | 'removed'; contactPermission: ContactPermission | 'none' }
 interface GroupView { groupId: string; name: string; groupOwnerEmail: string; localRole: 'owner' | 'member'; version: number; state: 'pending' | 'active' | 'left' | 'removed' | 'dissolved'; members: GroupMemberView[]; updatedAt: string }
+interface GroupProfileView { groupId: string; content: string; updatedAt: string }
 interface GroupInviteView { invitationId: string; groupId: string; name: string; groupOwnerEmail: string; targetEmail: string; groupVersion: number; status: 'pending' | 'accepted' | 'declined' | 'active' | 'removed'; members: GroupMemberView[]; issuedAt: string; updatedAt: string }
 interface ContactsResponse { contacts: ContactView[] }
 interface GroupsResponse { groups: GroupView[]; invites: GroupInviteView[] }
@@ -826,6 +827,10 @@ function ContactsPanel({ t }: { t: AampBodyProps['t'] }): ReactNode {
   const [contacts, setContacts] = useState<ContactView[]>([])
   const [groups, setGroups] = useState<GroupView[]>([])
   const [invites, setInvites] = useState<GroupInviteView[]>([])
+  const [profiles, setProfiles] = useState<Record<string, GroupProfileView>>({})
+  const [profileDrafts, setProfileDrafts] = useState<Record<string, string>>({})
+  const [profileLoading, setProfileLoading] = useState<Set<string>>(new Set())
+  const [profileSaving, setProfileSaving] = useState<Set<string>>(new Set())
   const [contactEmail, setContactEmail] = useState('')
   const [contactPermission, setContactPermission] = useState<ContactPermission>('receive')
   const [groupName, setGroupName] = useState('')
@@ -872,6 +877,42 @@ function ContactsPanel({ t }: { t: AampBodyProps['t'] }): ReactNode {
     setBusy(true); setError(undefined)
     try { await action(); await load() } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)) } finally { setBusy(false) }
   }
+  const loadProfile = async (groupId: string): Promise<void> => {
+    setProfileLoading(current => new Set(current).add(groupId))
+    try {
+      const result = await api<{ profile: GroupProfileView }>(`/api/ami/aamp/groups/${encodeURIComponent(groupId)}/profile`, { cache: 'no-store' })
+      setProfiles(current => ({ ...current, [groupId]: result.profile }))
+      setProfileDrafts(current => ({ ...current, [groupId]: result.profile.content }))
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught))
+    } finally {
+      setProfileLoading(current => {
+        const next = new Set(current)
+        next.delete(groupId)
+        return next
+      })
+    }
+  }
+  const saveProfile = async (groupId: string): Promise<void> => {
+    setProfileSaving(current => new Set(current).add(groupId))
+    setError(undefined)
+    try {
+      const result = await api<{ profile: GroupProfileView }>(`/api/ami/aamp/groups/${encodeURIComponent(groupId)}/profile`, {
+        method: 'PUT',
+        body: JSON.stringify({ content: profileDrafts[groupId] ?? '' }),
+      })
+      setProfiles(current => ({ ...current, [groupId]: result.profile }))
+      setProfileDrafts(current => ({ ...current, [groupId]: result.profile.content }))
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught))
+    } finally {
+      setProfileSaving(current => {
+        const next = new Set(current)
+        next.delete(groupId)
+        return next
+      })
+    }
+  }
   const addContact = async (): Promise<void> => {
     if (!contactEmail.trim()) return
     await mutate(() => api('/api/ami/aamp/contacts', { method: 'POST', body: JSON.stringify({ email: contactEmail.trim(), permission: contactPermission }) }))
@@ -886,6 +927,17 @@ function ContactsPanel({ t }: { t: AampBodyProps['t'] }): ReactNode {
   const pending = invites.filter(invite => invite.status === 'pending')
   const accepted = groups.filter(group => group.state === 'pending')
   const visibleGroups = groups.filter(group => group.state === 'active')
+  const toggleGroup = (groupId: string): void => {
+    setExpanded(current => {
+      const next = new Set(current)
+      if (next.has(groupId)) next.delete(groupId)
+      else {
+        next.add(groupId)
+        void loadProfile(groupId)
+      }
+      return next
+    })
+  }
   return <section className={css.contactsPage} aria-label={t('contacts')}>
     <div className={css.composeHeader}><div><div className={css.pageTitle}>{t('contacts')}</div></div><Button size="sm" onClick={() => { void load() }}>{t('refresh')}</Button></div>
     {error !== undefined && <div className={css.errorNotice}>{error}</div>}
@@ -919,7 +971,7 @@ function ContactsPanel({ t }: { t: AampBodyProps['t'] }): ReactNode {
     </section>
     <section className={css.contactsSection}>
       <div className={css.sectionHeader}><div className={css.panelTitle}>{t('groups')}</div><div className={css.contactAdd}><input className={css.input} value={groupName} placeholder={t('groupNamePlaceholder')} onChange={event => { setGroupName(event.target.value) }} /><Button size="sm" disabled={busy || !groupName.trim()} onClick={() => { void createGroup() }}>{t('createGroup')}</Button></div></div>
-       {visibleGroups.length === 0 ? <div className={css.empty}>{t('groupsEmpty')}</div> : <div className={css.groupList}>{visibleGroups.map(group => { const open = expanded.has(group.groupId); return <article className={css.groupCard} key={group.groupId}><button className={css.groupToggle} type="button" onClick={() => { setExpanded(current => { const next = new Set(current); if (next.has(group.groupId)) next.delete(group.groupId); else next.add(group.groupId); return next }) }}><span><strong>{group.name}</strong><span className={css.groupMeta}>{t('groupOwner')}: {group.groupOwnerEmail}</span></span><Tag tone={group.state === 'active' ? 'success' : 'neutral'}>{group.localRole === 'owner' ? t('groupOwnerRole') : t('groupMemberRole')}</Tag></button>{open && <div className={css.groupExpanded}><div className={css.groupId}>{t('groupId')}: {group.groupId}</div><div className={css.memberList}>{group.members.map(member => <div className={css.memberRow} key={member.email}><span>{member.email}</span><span>{member.role === 'owner' ? t('groupOwnerRole') : t('groupMemberRole')}</span><span>{groupMemberStatusLabel(member.status, t)}</span><Tag tone={member.contactPermission === 'execute' ? 'success' : 'neutral'}>{member.contactPermission === 'execute' ? t('contactExecute') : t('contactReceive')}</Tag>{group.localRole === 'owner' && member.email !== group.groupOwnerEmail && member.status === 'active' && <Button size="sm" disabled={busy} onClick={() => { void mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/members/${encodeURIComponent(member.email)}`, { method: 'DELETE' })) }}>{t('remove')}</Button>}</div>)}</div>{(group.localRole === 'owner' && group.state === 'active') && <div className={css.contactAdd}><input className={css.input} value={inviteEmails[group.groupId] ?? ''} placeholder={t('invitePlaceholder')} onChange={event => { setInviteEmails(current => ({ ...current, [group.groupId]: event.target.value })) }} /><Button size="sm" disabled={busy || !(inviteEmails[group.groupId] ?? '').trim()} onClick={() => { void mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/invites`, { method: 'POST', body: JSON.stringify({ email: inviteEmails[group.groupId] }) })).then(() => { setInviteEmails(current => ({ ...current, [group.groupId]: '' })) }) }}>{t('invite')}</Button><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`) }}>{t('groupSync')}</Button><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/dissolve`) }}>{t('groupDissolve')}</Button></div>}{group.localRole === 'member' && <div className={css.groupActions}><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`) }}>{t('groupSync')}</Button>{group.state === 'active' && <Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/leave`) }}>{t('groupLeave')}</Button>}</div>}</div>}</article> })}</div>}
+       {visibleGroups.length === 0 ? <div className={css.empty}>{t('groupsEmpty')}</div> : <div className={css.groupList}>{visibleGroups.map(group => { const open = expanded.has(group.groupId); const loadingProfile = profileLoading.has(group.groupId); const savingProfile = profileSaving.has(group.groupId); return <article className={css.groupCard} key={group.groupId}><button className={css.groupToggle} type="button" onClick={() => { toggleGroup(group.groupId) }}><span><strong>{group.name}</strong><span className={css.groupMeta}>{t('groupOwner')}: {group.groupOwnerEmail}</span></span><Tag tone={group.state === 'active' ? 'success' : 'neutral'}>{group.localRole === 'owner' ? t('groupOwnerRole') : t('groupMemberRole')}</Tag></button>{open && <div className={css.groupExpanded}><div className={css.groupId}>{t('groupId')}: {group.groupId}</div><div className={css.memberList}>{group.members.map(member => <div className={css.memberRow} key={member.email}><span>{member.email}</span><span>{member.role === 'owner' ? t('groupOwnerRole') : t('groupMemberRole')}</span><span>{groupMemberStatusLabel(member.status, t)}</span><Tag tone={member.contactPermission === 'execute' ? 'success' : 'neutral'}>{member.contactPermission === 'execute' ? t('contactExecute') : t('contactReceive')}</Tag>{group.localRole === 'owner' && member.email !== group.groupOwnerEmail && member.status === 'active' && <Button size="sm" disabled={busy} onClick={() => { void mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/members/${encodeURIComponent(member.email)}`, { method: 'DELETE' })) }}>{t('remove')}</Button>}</div>)}</div><div className={css.profileEditor}><label className={css.label}><span>{t('groupProfile')}</span><textarea className={css.textarea} value={profileDrafts[group.groupId] ?? ''} placeholder={loadingProfile ? t('groupProfileLoading') : t('groupProfilePlaceholder')} disabled={loadingProfile || savingProfile} onChange={event => { setProfileDrafts(current => ({ ...current, [group.groupId]: event.target.value })) }} /></label><div className={css.profileActions}><span className={css.groupMeta}>{profiles[group.groupId]?.updatedAt ? `${t('groupProfileUpdated')}: ${formatTimestamp(profiles[group.groupId].updatedAt)}` : ''}</span><Button size="sm" variant="primary" disabled={loadingProfile || savingProfile} onClick={() => { void saveProfile(group.groupId) }}>{savingProfile ? t('saving') : t('save')}</Button></div></div>{(group.localRole === 'owner' && group.state === 'active') && <div className={css.contactAdd}><input className={css.input} value={inviteEmails[group.groupId] ?? ''} placeholder={t('invitePlaceholder')} onChange={event => { setInviteEmails(current => ({ ...current, [group.groupId]: event.target.value })) }} /><Button size="sm" disabled={busy || !(inviteEmails[group.groupId] ?? '').trim()} onClick={() => { void mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/invites`, { method: 'POST', body: JSON.stringify({ email: inviteEmails[group.groupId] }) })).then(() => { setInviteEmails(current => ({ ...current, [group.groupId]: '' })) }) }}>{t('invite')}</Button><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`) }}>{t('groupSync')}</Button><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/dissolve`) }}>{t('groupDissolve')}</Button></div>}{group.localRole === 'member' && <div className={css.groupActions}><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`) }}>{t('groupSync')}</Button>{group.state === 'active' && <Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/leave`) }}>{t('groupLeave')}</Button>}</div>}</div>}</article> })}</div>}
     </section>
   </section>
 }

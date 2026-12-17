@@ -52,6 +52,8 @@ node "$installer" "$archive"
 
 安装完成后重启目标 dsh，确认模型、邮箱连接、艾米网络面板和测试任务回执正常。
 
+默认 `inboundContactPolicy` 为 `contacts`。需要把某个实例作为外部链路测试入口时，在该实例的插件配置中设置 `inboundContactPolicy: welcome`；普通实例保持默认值。
+
 ## 更新
 
 使用原来的 `DSH_HOME`、profile、邮箱、工作区和凭据存储，用新包重复上面的安装命令。
@@ -59,6 +61,8 @@ node "$installer" "$archive"
 更新前确认启动环境使用原来的 `DSH_HOME`、`DSH_PROFILE` 和邮箱凭据引用。不要删除或重建原 profile，不要删除邮箱凭据、个人记忆、任务记录、session 或联系人列表。
 
 安装完成后按原方式重启 dsh，再检查模型、邮箱连接、联系人列表和艾米网络面板。
+
+更新会自动创建 `group_profiles` 表。已有联系人、群组、profile、邮件、任务和 session 数据继续使用，profile 内容不会被同步或重置。
 
 从 2.x 升级到 3.x 时，保持原来的 `DSH_HOME` 和 profile，按 3.x 的插件加载方式重载。不要用旧配置文件覆盖新 profile；邮箱身份、凭据、联系人、任务历史和 session 从原数据目录保留。
 

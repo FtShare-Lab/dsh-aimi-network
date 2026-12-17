@@ -199,6 +199,9 @@
 .groupToggle > span:first-child { display: grid; min-width: 0; gap: 4px; }
 .groupMeta, .groupId { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .groupExpanded { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--dsw-alias-divider-default); }
+.profileEditor { display: grid; gap: 8px; padding-top: 4px; }
+.profileEditor .textarea { min-height: 110px; }
+.profileActions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .memberList { display: grid; gap: 6px; }
 .memberRow { font-size: 12px; }
 .memberRow > span:nth-child(2), .memberRow > span:nth-child(3) { color: var(--dsw-alias-label-secondary); white-space: nowrap; }

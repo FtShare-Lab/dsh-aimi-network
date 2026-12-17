@@ -119,6 +119,8 @@ window.__ModuleLoader__.load({
 			"pageTitle": "w_QmIa_pageTitle",
 			"panelTitle": "w_QmIa_panelTitle",
 			"permissionSelect": "w_QmIa_permissionSelect",
+			"profileActions": "w_QmIa_profileActions",
+			"profileEditor": "w_QmIa_profileEditor",
 			"projectCopy": "w_QmIa_projectCopy",
 			"projectLine": "w_QmIa_projectLine",
 			"projectList": "w_QmIa_projectList",
@@ -1951,6 +1953,10 @@ window.__ModuleLoader__.load({
 			const [contacts, setContacts] = (0, react.useState)([]);
 			const [groups, setGroups] = (0, react.useState)([]);
 			const [invites, setInvites] = (0, react.useState)([]);
+			const [profiles, setProfiles] = (0, react.useState)({});
+			const [profileDrafts, setProfileDrafts] = (0, react.useState)({});
+			const [profileLoading, setProfileLoading] = (0, react.useState)(/* @__PURE__ */ new Set());
+			const [profileSaving, setProfileSaving] = (0, react.useState)(/* @__PURE__ */ new Set());
 			const [contactEmail, setContactEmail] = (0, react.useState)("");
 			const [contactPermission, setContactPermission] = (0, react.useState)("receive");
 			const [groupName, setGroupName] = (0, react.useState)("");
@@ -2011,6 +2017,54 @@ window.__ModuleLoader__.load({
 					setBusy(false);
 				}
 			};
+			const loadProfile = async (groupId) => {
+				setProfileLoading((current) => new Set(current).add(groupId));
+				try {
+					const result = await api(`/api/ami/aamp/groups/${encodeURIComponent(groupId)}/profile`, { cache: "no-store" });
+					setProfiles((current) => ({
+						...current,
+						[groupId]: result.profile
+					}));
+					setProfileDrafts((current) => ({
+						...current,
+						[groupId]: result.profile.content
+					}));
+				} catch (caught) {
+					setError(caught instanceof Error ? caught.message : String(caught));
+				} finally {
+					setProfileLoading((current) => {
+						const next = new Set(current);
+						next.delete(groupId);
+						return next;
+					});
+				}
+			};
+			const saveProfile = async (groupId) => {
+				setProfileSaving((current) => new Set(current).add(groupId));
+				setError(void 0);
+				try {
+					const result = await api(`/api/ami/aamp/groups/${encodeURIComponent(groupId)}/profile`, {
+						method: "PUT",
+						body: JSON.stringify({ content: profileDrafts[groupId] ?? "" })
+					});
+					setProfiles((current) => ({
+						...current,
+						[groupId]: result.profile
+					}));
+					setProfileDrafts((current) => ({
+						...current,
+						[groupId]: result.profile.content
+					}));
+				} catch (caught) {
+					setError(caught instanceof Error ? caught.message : String(caught));
+				} finally {
+					setProfileSaving((current) => {
+						const next = new Set(current);
+						next.delete(groupId);
+						return next;
+					});
+				}
+			};
 			const addContact = async () => {
 				if (!contactEmail.trim()) return;
 				await mutate(() => api("/api/ami/aamp/contacts", {
@@ -2039,6 +2093,17 @@ window.__ModuleLoader__.load({
 			const pending = invites.filter((invite) => invite.status === "pending");
 			const accepted = groups.filter((group) => group.state === "pending");
 			const visibleGroups = groups.filter((group) => group.state === "active");
+			const toggleGroup = (groupId) => {
+				setExpanded((current) => {
+					const next = new Set(current);
+					if (next.has(groupId)) next.delete(groupId);
+					else {
+						next.add(groupId);
+						loadProfile(groupId);
+					}
+					return next;
+				});
+			};
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
 				className: AampBody_module_default.contactsPage,
 				"aria-label": t("contacts"),
@@ -2249,18 +2314,15 @@ window.__ModuleLoader__.load({
 							className: AampBody_module_default.groupList,
 							children: visibleGroups.map((group) => {
 								const open = expanded.has(group.groupId);
+								const loadingProfile = profileLoading.has(group.groupId);
+								const savingProfile = profileSaving.has(group.groupId);
 								return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
 									className: AampBody_module_default.groupCard,
 									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
 										className: AampBody_module_default.groupToggle,
 										type: "button",
 										onClick: () => {
-											setExpanded((current) => {
-												const next = new Set(current);
-												if (next.has(group.groupId)) next.delete(group.groupId);
-												else next.add(group.groupId);
-												return next;
-											});
+											toggleGroup(group.groupId);
 										},
 										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: group.name }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 											className: AampBody_module_default.groupMeta,
@@ -2306,6 +2368,38 @@ window.__ModuleLoader__.load({
 														})
 													]
 												}, member.email))
+											}),
+											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+												className: AampBody_module_default.profileEditor,
+												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+													className: AampBody_module_default.label,
+													children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("groupProfile") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
+														className: AampBody_module_default.textarea,
+														value: profileDrafts[group.groupId] ?? "",
+														placeholder: loadingProfile ? t("groupProfileLoading") : t("groupProfilePlaceholder"),
+														disabled: loadingProfile || savingProfile,
+														onChange: (event) => {
+															setProfileDrafts((current) => ({
+																...current,
+																[group.groupId]: event.target.value
+															}));
+														}
+													})]
+												}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+													className: AampBody_module_default.profileActions,
+													children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+														className: AampBody_module_default.groupMeta,
+														children: profiles[group.groupId]?.updatedAt ? `${t("groupProfileUpdated")}: ${formatTimestamp(profiles[group.groupId].updatedAt)}` : ""
+													}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+														size: "sm",
+														variant: "primary",
+														disabled: loadingProfile || savingProfile,
+														onClick: () => {
+															saveProfile(group.groupId);
+														},
+														children: savingProfile ? t("saving") : t("save")
+													})]
+												})]
 											}),
 											group.localRole === "owner" && group.state === "active" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 												className: AampBody_module_default.contactAdd,
@@ -3027,6 +3121,10 @@ window.__ModuleLoader__.load({
 			"groupSync": "同步名单",
 			"groupLeave": "退出群组",
 			"groupDissolve": "解散群组",
+			"groupProfile": "群组 profile",
+			"groupProfilePlaceholder": "输入这组协作的说明，支持自由文本或 Markdown",
+			"groupProfileLoading": "正在读取…",
+			"groupProfileUpdated": "更新于",
 			"invitePlaceholder": "输入成员邮箱",
 			"invite": "邀请",
 			"add": "添加",
@@ -3254,6 +3352,10 @@ window.__ModuleLoader__.load({
 			"groupSync": "Sync roster",
 			"groupLeave": "Leave group",
 			"groupDissolve": "Dissolve group",
+			"groupProfile": "Group profile",
+			"groupProfilePlaceholder": "Describe this collaboration in plain text or Markdown",
+			"groupProfileLoading": "Loading…",
+			"groupProfileUpdated": "Updated",
 			"invitePlaceholder": "Enter member email",
 			"invite": "Invite",
 			"add": "Add",

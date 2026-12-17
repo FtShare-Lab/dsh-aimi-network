@@ -183,6 +183,13 @@ export const groupEventSchema = z.object({
   receivedAt: nonEmpty,
 }).strict()
 
+export const groupProfileSchema = z.object({
+  ownerEmail: nonEmpty,
+  groupId: nonEmpty,
+  content: z.string(),
+  updatedAt: nonEmpty,
+}).strict()
+
 export const aampDomain = defineDomain({
   name: 'ami_aamp',
   version: 1,
@@ -197,6 +204,7 @@ export const aampDomain = defineDomain({
     groups: domainTable<string, z.infer<typeof groupSchema>>(groupSchema),
     group_invites: domainTable<string, z.infer<typeof groupInviteSchema>>(groupInviteSchema),
     group_events: domainTable<string, z.infer<typeof groupEventSchema>>(groupEventSchema),
+    group_profiles: domainTable<string, z.infer<typeof groupProfileSchema>>(groupProfileSchema),
   },
 })
 
@@ -213,3 +221,4 @@ export type GroupMemberRecord = z.infer<typeof groupMemberSchema>
 export type GroupRecord = z.infer<typeof groupSchema>
 export type GroupInviteRecord = z.infer<typeof groupInviteSchema>
 export type GroupEventRecord = z.infer<typeof groupEventSchema>
+export type GroupProfileRecord = z.infer<typeof groupProfileSchema>

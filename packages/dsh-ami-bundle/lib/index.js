@@ -21099,6 +21099,12 @@ const groupEventSchema = object({
 	operation: nonEmpty,
 	receivedAt: nonEmpty
 }).strict();
+const groupProfileSchema = object({
+	ownerEmail: nonEmpty,
+	groupId: nonEmpty,
+	content: string(),
+	updatedAt: nonEmpty
+}).strict();
 const aampDomain = defineDomain({
 	name: "ami_aamp",
 	version: 1,
@@ -21112,7 +21118,8 @@ const aampDomain = defineDomain({
 		allowed_senders: domainTable(allowedSenderSchema),
 		groups: domainTable(groupSchema),
 		group_invites: domainTable(groupInviteSchema),
-		group_events: domainTable(groupEventSchema)
+		group_events: domainTable(groupEventSchema),
+		group_profiles: domainTable(groupProfileSchema)
 	}
 });
 // ../dsh-aamp-adapter/src/group-context.ts
@@ -91526,6 +91533,7 @@ const Config = z.object({
 		z.const("workspace"),
 		z.const("approval")
 	]).default("workspace").volatile(),
+	inboundContactPolicy: z.union([z.const("contacts"), z.const("welcome")]).default("contacts").volatile(),
 	permissionPreset: z.string().default("workspace-write").volatile()
 });
 function now() {
@@ -91592,7 +91600,7 @@ function compareTimestampDescending(left, right) {
 function isRecord(value) {
 	return typeof value === "object" && value !== null;
 }
-function taskMessage(task, attachments) {
+function taskMessage(task, attachments, groupContextText) {
 	const body = task.bodyText.trim();
 	return [
 		`来自 ${task.from} 的协作任务`,
@@ -91601,12 +91609,14 @@ function taskMessage(task, attachments) {
 		`标题：${task.title || task.subject || "未命名任务"}`,
 		"",
 		body || "（任务正文为空）",
+		...groupContextText ? ["", groupContextText] : [],
 		"",
 		"这是自动协作任务。请直接使用当前已授权的工作区和 dsh 工具处理任务，不要等待用户手动回复。",
 		"完成、遇到阻塞或无法继续时，必须调用 aamp_reply，将结果或阻塞原因回复给任务发起人。",
 		attachmentSummary(attachments)
 	].join("\n");
 }
+const WELCOME_REPLY_TEXT = "邮件链路已打通，欢迎使用艾米网络。";
 function resultMessage(result, attachments) {
 	const suffix = attachmentSummary(attachments);
 	if (result.status === "rejected") return `来自 ${result.from} 的任务结果（已拒绝）\n\n${result.errorMsg || result.output || "未提供原因"}${suffix}`;
@@ -91690,6 +91700,7 @@ const LIVE_ONLY_CONFIG_KEYS = /* @__PURE__ */ new Set([
 	"sendApprovalMode",
 	"agentInitiativeLevel",
 	"inboundPermissionMode",
+	"inboundContactPolicy",
 	"workspacePath"
 ]);
 function volatileConfigRequiresActivation(paths) {
@@ -91880,12 +91891,7 @@ var DshAampAdapter = class extends Service {
 		const recipients = groupResolver === void 0 ? requestedRecipients : await groupResolver.expandRecipients(requestedRecipients);
 		if (recipients.length === 0) throw new Error("At least one recipient mailbox is required");
 		for (const recipient of recipients) if (!/^[^\s@]+@[^\s@]+$/.test(recipient)) throw new Error(`AAMP recipient must be a full mailbox address, got ${JSON.stringify(recipient)}`);
-		const groupContexts = groupResolver === void 0 ? recipients.map(() => ({
-			email: normalizeMailbox(email),
-			groupIds: [],
-			groupNames: [],
-			resolvedAt: now()
-		})) : await Promise.all(recipients.map((recipient) => groupResolver.exchangeContext(email, recipient)));
+		const groupContexts = groupResolver === void 0 ? recipients.map((recipient) => this.localGroupContext(recipient)) : await Promise.all(recipients.map((recipient) => groupResolver.exchangeContext(email, recipient)));
 		const planned = planBodyDelivery(input.bodyText);
 		if (planned.mode === "rejected") throw new Error(planned.error);
 		if (planned.mode === "parts" && (input.attachments?.length ?? 0) > 0) throw new Error("AAMP cannot attach files to a body that already exceeds the single-message limit. The message was not sent.");
@@ -92464,6 +92470,7 @@ var DshAampAdapter = class extends Service {
 			sendApprovalMode: this.sendApprovalMode(),
 			agentInitiativeLevel: this.agentInitiativeLevel(),
 			inboundPermissionMode: readConfig(this.config.inboundPermissionMode) ?? "workspace",
+			inboundContactPolicy: readConfig(this.config.inboundContactPolicy) ?? "contacts",
 			passwordConfigured,
 			passwordWritable,
 			oauthAuthorized
@@ -92517,7 +92524,8 @@ var DshAampAdapter = class extends Service {
 			...input.workspacePath?.trim() ? { workspacePath } : {},
 			sendApprovalMode: input.sendApprovalMode ?? this.sendApprovalMode(),
 			agentInitiativeLevel: input.agentInitiativeLevel ?? this.agentInitiativeLevel(),
-			inboundPermissionMode: input.inboundPermissionMode ?? readConfig(this.config.inboundPermissionMode)
+			inboundPermissionMode: input.inboundPermissionMode ?? readConfig(this.config.inboundPermissionMode),
+			inboundContactPolicy: input.inboundContactPolicy ?? readConfig(this.config.inboundContactPolicy)
 		};
 		const currentConfig = this.runtimeConfigSnapshot();
 		const effectiveChanges = Object.fromEntries(Object.entries(configChanges).filter(([key, value]) => !Object.is(currentConfig[key], value)));
@@ -92588,6 +92596,7 @@ var DshAampAdapter = class extends Service {
 			...this.directoryDetail ? { directoryDetail: this.directoryDetail } : {},
 			workspacePath: this.defaultWorkspacePathSync(),
 			agentPreset: this.config.agentPreset,
+			inboundContactPolicy: readConfig(this.config.inboundContactPolicy) ?? "contacts",
 			sendApprovalMode: this.sendApprovalMode(),
 			agentInitiativeLevel: this.agentInitiativeLevel(),
 			mailCapabilities: {
@@ -92831,7 +92840,7 @@ var DshAampAdapter = class extends Service {
 		const groupContext = email === void 0 || !this.groupDirectoryConfigured() ? void 0 : await this.groupResolver.resolve(email).catch((error) => {
 			this.ctx.logger.warn(`aamp: task list group directory unavailable (${String(error)})`);
 		});
-		const visibleGroupIds = new Set(groupContext?.groupIds ?? []);
+		const visibleGroupIds = new Set(groupContext?.groupIds ?? (this.groupDirectoryConfigured() ? [] : this.localActiveGroups().map((group) => group.groupId)));
 		const groupVisible = (groupId) => groupId === void 0 ? true : visibleGroupIds.has(groupId);
 		const records = [...this.deliveries().entries()].map(([, record]) => record).filter((record) => groupVisible(record.groupId)).filter((record) => email !== void 0 && (record.ownerEmail?.toLowerCase() === email || record.ownerEmail === void 0 && (record.from.toLowerCase() === email || record.to.toLowerCase() === email)));
 		const threads = [...this.threads().entries()].map(([, thread]) => thread).filter((thread) => groupVisible(thread.groupId)).filter((thread) => email !== void 0 && (thread.ownerEmail?.toLowerCase() === email || thread.ownerEmail === void 0));
@@ -93467,6 +93476,66 @@ var DshAampAdapter = class extends Service {
 		if (!this.domain) throw new Error("AAMP storage is not open");
 		return this.domain.table("group_events");
 	}
+	groupProfiles() {
+		if (!this.domain) throw new Error("AAMP storage is not open");
+		return this.domain.table("group_profiles");
+	}
+	groupProfileKey(groupId, owner = this.ownerEmail() ?? "") {
+		return `${normalizeMailbox(owner)}\n${groupId.trim()}`;
+	}
+	async getGroupProfile(groupId) {
+		await this.domainReady;
+		const normalizedGroupId = groupId.trim();
+		if (!normalizedGroupId) throw new Error("群组 ID 不能为空");
+		this.groupRecord(normalizedGroupId);
+		const record = this.groupProfiles().get(this.groupProfileKey(normalizedGroupId));
+		return {
+			groupId: normalizedGroupId,
+			content: record?.content ?? "",
+			updatedAt: record?.updatedAt ?? ""
+		};
+	}
+	async saveGroupProfile(groupId, content) {
+		await this.startPromise;
+		const normalizedGroupId = groupId.trim();
+		if (!normalizedGroupId) throw new Error("群组 ID 不能为空");
+		this.groupRecord(normalizedGroupId);
+		const owner = this.requireConfiguredEmail().toLowerCase();
+		const updatedAt = now();
+		const record = {
+			ownerEmail: owner,
+			groupId: normalizedGroupId,
+			content,
+			updatedAt
+		};
+		await this.groupProfiles().put(this.groupProfileKey(normalizedGroupId, owner), record);
+		return {
+			groupId: normalizedGroupId,
+			content,
+			updatedAt
+		};
+	}
+	async groupProfileContext(groupId) {
+		const normalizedGroupId = groupId?.trim();
+		if (!normalizedGroupId || this.domain === void 0) return void 0;
+		const group = this.groups().get(this.groupKey(normalizedGroupId));
+		if (group === void 0) return void 0;
+		const profile = this.groupProfiles().get(this.groupProfileKey(normalizedGroupId));
+		const members = group.members.map((member) => `- ${member.email}｜${member.role === "owner" ? "群主" : "成员"}｜${member.status === "active" ? "已加入" : member.status === "invited" ? "待接受" : member.status === "left" ? "已退出" : "已移除"}｜本地权限：${this.contactPermission(member.email) ?? "未添加"}`).join("\n");
+		return [
+			"本地群组上下文（只读，不改变联系人权限或群组权限）：",
+			`群组名称：${group.name}`,
+			`群组 ID：${group.groupId}`,
+			`群主：${group.groupOwnerEmail}`,
+			"成员：",
+			members || "（暂无成员）",
+			...profile?.content.trim() ? [
+				"",
+				"用户维护的群组 profile：",
+				profile.content
+			] : []
+		].join("\n");
+	}
 	async listAllowedSenders() {
 		await this.startPromise;
 		return this.allowedSenderList();
@@ -93614,6 +93683,11 @@ var DshAampAdapter = class extends Service {
 		const group = this.groups().get(this.groupKey(groupId));
 		if (group === void 0) throw new Error(`群组不存在：${groupId}`);
 		return group;
+	}
+	localActiveGroups() {
+		const owner = this.ownerEmail();
+		if (!owner || typeof this.domain?.table !== "function") return [];
+		return [...this.groups().entries()].map(([, record]) => record).filter((group) => normalizeMailbox(group.ownerEmail) === owner && group.state === "active").filter((group) => group.members.some((member) => normalizeMailbox(member.email) === owner && member.status === "active"));
 	}
 	async sendGroupEnvelope(to, input) {
 		const envelope = createGroupEnvelope(input);
@@ -93884,6 +93958,12 @@ var DshAampAdapter = class extends Service {
 		const owner = this.requireConfiguredEmail().toLowerCase();
 		const envelope = parseGroupMail(message);
 		if (!envelope || message.to.trim().toLowerCase() !== owner) return;
+		if (readConfig(this.config.inboundContactPolicy) === "welcome" && [
+			"invite",
+			"sync",
+			"remove",
+			"dissolve"
+		].includes(envelope.operation) && !verifyGroupEnvelope(envelope)) return;
 		await this.withGroupChange(envelope.groupId, () => this.applyGroupMessage(owner, message, envelope));
 	}
 	async applyGroupMessage(owner, message, envelope) {
@@ -94016,11 +94096,14 @@ var DshAampAdapter = class extends Service {
 			receivedAt: now()
 		});
 	}
-	localGroupContext() {
+	localGroupContext(peer) {
+		const owner = this.ownerEmail() ?? "";
+		const normalizedPeer = peer === void 0 ? void 0 : normalizeMailbox(peer);
+		const groups = this.localActiveGroups().filter((group) => normalizedPeer === void 0 || group.members.some((member) => normalizeMailbox(member.email) === normalizedPeer && member.status === "active"));
 		return {
-			email: this.ownerEmail() ?? "",
-			groupIds: [],
-			groupNames: [],
+			email: owner,
+			groupIds: groups.map((group) => group.groupId),
+			groupNames: groups.map((group) => group.name),
 			resolvedAt: now()
 		};
 	}
@@ -94740,6 +94823,10 @@ var DshAampAdapter = class extends Service {
 			this.ctx.logger.warn(`aamp: ignored task ${task.taskId} addressed to ${task.to}; current mailbox is ${email ?? "unconfigured"}`);
 			return;
 		}
+		if (readConfig(this.config.inboundContactPolicy) === "welcome") {
+			await this.handleWelcomeDispatch(task);
+			return;
+		}
 		if (this.hasDeliveredInboundDispatch(task.taskId)) return;
 		if (this.contactPermission(task.from, task) === "receive") {
 			await this.recordReceiveOnlyDispatch(task);
@@ -94773,6 +94860,76 @@ var DshAampAdapter = class extends Service {
 		});
 		this.activeDispatches.set(task.messageId, processing);
 		return processing;
+	}
+	async handleWelcomeDispatch(task) {
+		const email = this.requireConfiguredEmail().toLowerCase();
+		const inboundKey = this.deliveryKey(task.messageId, "inbox");
+		if (this.deliveries().get(inboundKey)?.status === "delivered") return;
+		const timestamp = eventTimestamp(task);
+		const received = {
+			ownerEmail: email,
+			messageId: task.messageId,
+			taskId: task.taskId,
+			intent: task.intent,
+			mailbox: "inbox",
+			status: "received",
+			title: task.title || task.subject,
+			bodyText: task.bodyText,
+			blockedReason: "实例处于外部欢迎模式，未执行任务。",
+			...task.attachments?.length ? { attachments: task.attachments.map((attachment) => ({
+				filename: attachment.filename,
+				contentType: attachment.contentType,
+				size: attachment.size,
+				...attachment.blobId ? { blobId: attachment.blobId } : {}
+			})) } : {},
+			from: task.from,
+			to: task.to,
+			receivedAt: timestamp,
+			updatedAt: now()
+		};
+		await this.deliveries().put(inboundKey, received);
+		try {
+			await this.requireClient().sendResult({
+				to: task.from,
+				taskId: task.taskId,
+				status: "completed",
+				output: WELCOME_REPLY_TEXT,
+				rawBodyText: WELCOME_REPLY_TEXT,
+				inReplyTo: task.messageId
+			});
+			const repliedAt = now();
+			await this.deliveries().put(`welcome:${task.messageId}`, {
+				ownerEmail: email,
+				messageId: `welcome:${task.messageId}`,
+				taskId: task.taskId,
+				intent: "task.result",
+				mailbox: "outbox",
+				status: "delivered",
+				resultStatus: "completed",
+				output: WELCOME_REPLY_TEXT,
+				from: email,
+				to: task.from,
+				receivedAt: repliedAt,
+				updatedAt: repliedAt
+			});
+			await this.deliveries().update(inboundKey, (current) => {
+				const { error: _error, ...withoutError } = current;
+				return {
+					...withoutError,
+					status: "delivered",
+					updatedAt: repliedAt
+				};
+			});
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			await this.deliveries().update(inboundKey, (current) => ({
+				...current,
+				status: "failed",
+				error: message,
+				updatedAt: now()
+			}));
+			throw error;
+		}
 	}
 	async recordReceiveOnlyDispatch(task) {
 		const inboundKey = this.deliveryKey(task.messageId, "inbox");
@@ -94849,7 +95006,7 @@ var DshAampAdapter = class extends Service {
 		const groupResolver = this.groupDirectoryConfigured() ? this.groupResolver : void 0;
 		if (groupResolver === void 0) {
 			if (this.groupDirectoryRequired()) return void 0;
-			return this.localGroupContext();
+			return this.localGroupContext(task.from);
 		}
 		try {
 			return await groupResolver.exchangeContext(task.from, task.to);
@@ -95129,10 +95286,11 @@ var DshAampAdapter = class extends Service {
 		const resolved = await this.resolveAgent(sessionId);
 		if (!this.senderIsAllowed(task.from, task)) return;
 		this.applyInboundPermissions(resolved.agent.session);
+		const groupProfile = await this.groupProfileContext(groupContext.groupIds[0]);
 		const message = createUserMessage({
 			content: [{
 				type: "text",
-				text: taskMessage(task, attachments)
+				text: taskMessage(task, attachments, groupProfile)
 			}],
 			source: {
 				kind: "aamp",
@@ -95323,10 +95481,11 @@ var DshAampAdapter = class extends Service {
 		const resolved = await this.resolveAgent(thread.sessionId);
 		if (!this.senderIsAllowed(from)) return;
 		this.applyInboundPermissions(resolved.agent.session);
+		const groupProfile = await this.groupProfileContext(thread.groupId);
 		const message = createUserMessage({
 			content: [{
 				type: "text",
-				text
+				text: groupProfile ? `${groupProfile}\n\n${text}` : text
 			}],
 			source: {
 				kind: "aamp",
@@ -95411,13 +95570,9 @@ var DshAampAdapter = class extends Service {
 		if (direction === "inbound" && !this.senderIsAllowed(peer)) throw new GroupAccessDeniedError("AAMP sender is not on the local mailbox allowlist");
 		if (!this.groupDirectoryConfigured()) {
 			if (this.groupDirectoryRequired()) throw new GroupDirectoryUnavailableError("group directory is required but not configured");
-			if (thread.groupId !== void 0) throw new GroupAccessDeniedError("AAMP group membership could not be verified");
-			return {
-				email: normalizeMailbox(currentEmail),
-				groupIds: [],
-				groupNames: [],
-				resolvedAt: now()
-			};
+			const context = this.localGroupContext(peer);
+			if (thread.groupId !== void 0 && !context.groupIds.includes(thread.groupId)) throw new GroupAccessDeniedError("AAMP task is outside the current local group");
+			return context;
 		}
 		const context = direction === "inbound" ? await this.groupResolver.exchangeContext(peer, currentEmail) : await this.groupResolver.exchangeContext(currentEmail, peer);
 		if (thread.groupId !== void 0 && !context.groupIds.includes(thread.groupId) && context.targetGroupId !== thread.groupId) throw new GroupAccessDeniedError("AAMP task is outside the current mailbox group");
@@ -95426,7 +95581,7 @@ var DshAampAdapter = class extends Service {
 	async createSession(task) {
 		const title = task.title || task.subject || `AAMP ${task.taskId}`;
 		const workspacePath = await this.defaultWorkspacePath();
-		const groupId = (this.groupDirectoryConfigured() ? await this.groupResolver.resolve(task.to).catch(() => void 0) : void 0)?.groupIds[0];
+		const groupId = (this.groupDirectoryConfigured() ? await this.groupResolver.resolve(task.to).catch(() => void 0) : this.localGroupContext(task.from))?.groupIds[0];
 		if (this.domain === void 0) {
 			const sessionId = await this.createSessionForPeer(title, workspacePath);
 			await this.threads().put(task.taskId, {
@@ -96157,6 +96312,7 @@ var DshAampAdapter = class extends Service {
 							...body.sendApprovalMode === "none" || body.sendApprovalMode === "all" ? { sendApprovalMode: body.sendApprovalMode } : {},
 							...body.agentInitiativeLevel === 1 || body.agentInitiativeLevel === 2 || body.agentInitiativeLevel === 3 ? { agentInitiativeLevel: body.agentInitiativeLevel } : {},
 							...body.inboundPermissionMode === "full" || body.inboundPermissionMode === "workspace" || body.inboundPermissionMode === "approval" ? { inboundPermissionMode: body.inboundPermissionMode } : {},
+							...body.inboundContactPolicy === "contacts" || body.inboundContactPolicy === "welcome" ? { inboundContactPolicy: body.inboundContactPolicy } : {},
 							...body.validate === true ? { validate: true } : {}
 						}));
 						return;
@@ -96237,6 +96393,17 @@ var DshAampAdapter = class extends Service {
 					if (req.method === "POST" && url.pathname === "/api/ami/aamp/groups") {
 						const body = await readJson(req);
 						writeJson(res, 200, { group: await this.createGroup(requiredString(body.name, "name")) });
+						return;
+					}
+					const groupProfileMatch = /^\/api\/ami\/aamp\/groups\/([^/]+)\/profile$/.exec(url.pathname);
+					if (groupProfileMatch && req.method === "GET") {
+						writeJson(res, 200, { profile: await this.getGroupProfile(decodeURIComponent(groupProfileMatch[1] ?? "")) });
+						return;
+					}
+					if (groupProfileMatch && req.method === "PUT") {
+						const body = await readJson(req);
+						if (typeof body.content !== "string") throw new Error("content must be a string");
+						writeJson(res, 200, { profile: await this.saveGroupProfile(decodeURIComponent(groupProfileMatch[1] ?? ""), body.content) });
 						return;
 					}
 					const groupInviteMatch = /^\/api\/ami\/aamp\/groups\/([^/]+)\/invites$/.exec(url.pathname);
