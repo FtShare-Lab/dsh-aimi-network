@@ -180,6 +180,12 @@ export const groupEventSchema = z.object({
   messageId: nonEmpty,
   groupId: nonEmpty.optional(),
   operation: nonEmpty,
+  invitationVersion: z.number().int().positive().optional(),
+  roster: z.object({
+    version: z.number().int().positive(),
+    members: z.array(groupMemberSchema),
+    targetEmail: nonEmpty,
+  }).optional(),
   receivedAt: nonEmpty,
 }).strict()
 

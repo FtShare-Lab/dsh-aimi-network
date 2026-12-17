@@ -1,0 +1,13 @@
+--- a/packages/sdks/nodejs/src/jmap-push.ts
++++ b/packages/sdks/nodejs/src/jmap-push.ts
+@@ -389,6 +389,10 @@
+     const headerMap: Record<string, string> = {}
+     for (const h of email.headers ?? []) {
+       headerMap[h.name.toLowerCase()] = h.value.trim()
+     }
++
++    // Let the host reserve application mail before task parsing and auto-ACK.
++    const host = this as { skipMail?: (headers: Record<string, string>) => boolean }
++    if (host.skipMail?.(headerMap)) return
+ 
+     const fromAddr = email.from?.[0]?.email ?? ''

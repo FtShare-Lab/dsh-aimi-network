@@ -1,13 +1,12 @@
 import { ImapFlow, type FetchMessageObject } from 'imapflow'
 import { simpleParser, type ParsedMail } from 'mailparser'
 import { createTransport, type Transporter } from 'nodemailer'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   AAMP_PROTOCOL_VERSION,
   buildAckHeaders,
   buildDispatchHeaders,
   buildResultHeaders,
-  parseAampHeaders,
   type AampClientEvents,
   type AampMessage,
   type AampAttachment,
@@ -19,7 +18,8 @@ import {
   type TaskHelp,
   type TaskResult,
 } from 'aamp-sdk'
-import { parseGroupMail, type GroupMailMessage } from './group-protocol.ts'
+import type { GroupMailMessage } from './group-protocol.ts'
+import { mailboxRoute, type MailMessage, type MailMessageListener } from './mail-message.ts'
 
 export type MailboxAuth =
   | { mode: 'password'; value: string }
@@ -107,6 +107,7 @@ export class ImapAampClient {
   private readonly blobs = new Map<string, Buffer>()
   private readonly listeners = new Map<string, Set<(...args: never[]) => void>>()
   private readonly groupListeners = new Set<GroupMailListener>()
+  private readonly mailListeners = new Set<MailMessageListener>()
 
   /** The adapter uses this narrow seam for its validated ACK path. */
   readonly smtpSender = { sendAck: (input: { to: string; taskId: string; inReplyTo?: string }) => this.sendAck(input) }
@@ -124,6 +125,11 @@ export class ImapAampClient {
 
   onGroupMessage(listener: GroupMailListener): this {
     this.groupListeners.add(listener)
+    return this
+  }
+
+  onMailMessage(listener: MailMessageListener): this {
+    this.mailListeners.add(listener)
     return this
   }
 
@@ -177,6 +183,8 @@ export class ImapAampClient {
     subject: string
     text: string
     headers: Record<string, string>
+    inReplyTo?: string
+    attachments?: AampAttachment[]
   }): Promise<string> {
     return this.sendMail(input)
   }
@@ -417,32 +425,16 @@ export class ImapAampClient {
           const batch = [...current.backlog].sort((a, b) => b - a).slice(0, Math.max(1, limit))
           const list = opts?.newOnly && previousUid > 0 ? batch.filter(uid => uid > previousUid) : [...new Set([...current.retry, ...batch])]
           if (list.length === 0) continue
-          // Ordinary mail may have large attachments. Inspect headers in one
-          // request before downloading complete AAMP messages.
-          const headers = await client.fetchAll(list, { uid: true, headers: ['X-AAMP-Intent', 'X-AAMP-TaskId', 'X-Ami-Protocol'] }, { uid: true })
-          const byUid = new Map(headers.map(message => [message.uid, message]))
           for (const uid of list) {
             const retry = (error: unknown) => {
               current.retry.add(uid)
               this.emit('error', new Error(`IMAP message ${path}/${uid} will be retried: ${describeError(error)}`))
             }
             try {
-              const headerMessage = byUid.get(uid)
-              if (!headerMessage?.headers) { current.retry.add(uid); continue }
-              const headerText = headerMessage.headers.toString('utf8')
-              const isAamp = /^x-aamp-intent:/im.test(headerText) && /^x-aamp-taskid:/im.test(headerText)
-              const isGroup = /^x-ami-protocol:\s*group\.v1/im.test(headerText)
-              if (!isAamp && !isGroup) {
-                current.backlog.delete(uid)
-                current.retry.delete(uid)
-                count += 1
-                continue
-              }
               const message = await client.fetchOne(uid, { uid: true, source: true, internalDate: true }, { uid: true })
               if (!message || !message.source) { current.retry.add(uid); continue }
               current.retry.delete(uid)
-              if (isGroup) await this.processGroupRawMessage(message, JSON.stringify([path, validity]), retry)
-              else await this.processRawMessage(message, JSON.stringify([path, validity]), retry)
+              await this.processRawMessage(message, JSON.stringify([path, validity]), retry)
               current.backlog.delete(uid)
               count += 1
             } catch (error) {
@@ -469,61 +461,39 @@ export class ImapAampClient {
   private async processRawMessage(message: FetchMessageObject, scope: string, retry: (error: unknown) => void): Promise<void> {
     const parsed = await simpleParser(message.source as Buffer)
     const headers = headerMap(parsed)
-    const messageId = headers['message-id']?.trim() || `<imap-${Buffer.from(scope).toString('base64url')}-${message.uid}@local>`
+    const messageId = headers['message-id']?.trim() || `<imap-${createHash('sha256').update(message.source as Buffer).digest('hex')}@local>`
     if (this.seenMessageIds.has(messageId)) return
     const active = this.pendingMessages.get(messageId)
     if (active) { void active.catch(retry); return }
-    const from = firstAddress(parsed.from)
-    const to = this.options.email
-    let subject = parsed.subject ?? headers.subject ?? ''
-    let bodyText = parsed.text ?? ''
-    let effectiveHeaders = headers
-    let effectiveFrom = from
-    let effectiveAttachments = parsed.attachments.map((attachment, index) => {
+    const attachments = parsed.attachments.map((attachment, index) => {
       const blobId = `imap:${scope}:${message.uid}:${index}`
       this.blobs.set(blobId, attachment.content)
       return attachmentRecord(attachment, blobId)
     })
-    if (!headers['x-aamp-intent'] || !headers['x-aamp-taskid']) return
-    const parsedMessage = parseAampHeaders({ from: effectiveFrom, to, messageId, subject, headers: effectiveHeaders, bodyText })
-    if (!parsedMessage) return
-    if ('bodyText' in parsedMessage) parsedMessage.bodyText = bodyText
-    const received = receivedAt(message)
-    const result = taskMessageWithMetadata(parsedMessage, received, effectiveAttachments)
-    // Agent execution may take minutes. Track completion without holding the
-    // mailbox lock or preventing other folders and replies from being read.
-    const pending = this.emitMessage(result).then(() => {
-      this.seenMessageIds.add(messageId)
-    }).finally(() => { this.pendingMessages.delete(messageId) })
-    this.pendingMessages.set(messageId, pending)
-    void pending.catch(retry)
-  }
-
-  private async processGroupRawMessage(message: FetchMessageObject, scope: string, retry: (error: unknown) => void): Promise<void> {
-    const parsed = await simpleParser(message.source as Buffer)
-    const headers = headerMap(parsed)
-    const messageId = headers['message-id']?.trim() || `<imap-${Buffer.from(scope).toString('base64url')}-${message.uid}@local>`
-    if (this.seenMessageIds.has(messageId)) return
-    const active = this.pendingMessages.get(messageId)
-    if (active) { void active.catch(retry); return }
-    const envelope = parseGroupMail({ bodyText: parsed.text ?? '', headers })
-    if (!envelope) return
-    const messageData: GroupMailMessage = {
-      messageId,
-      from: firstAddress(parsed.from),
-      to: this.options.email,
-      subject: parsed.subject ?? headers.subject ?? '',
-      bodyText: parsed.text ?? '',
-      headers,
-      receivedAt: receivedAt(message),
+    const mail: MailMessage = {
+      messageId, from: firstAddress(parsed.from) || 'unknown@local', to: this.options.email,
+      subject: parsed.subject ?? headers.subject ?? '', bodyText: parsed.text ?? '',
+      headers, receivedAt: receivedAt(message), ...(attachments.length ? { attachments } : {}),
     }
-    const pending = Promise.all([...this.groupListeners].map(listener => listener(messageData))).then(() => {
+    const route = mailboxRoute(mail)
+    const deliver = async () => {
+      if (route === 'group') {
+        for (const listener of this.groupListeners) await listener(mail)
+      } else if (route === 'mail') {
+        for (const listener of this.mailListeners) await listener(mail)
+      } else {
+        if ('bodyText' in route) route.bodyText = mail.bodyText
+        await this.emitMessage(taskMessageWithMetadata(route, mail.receivedAt, attachments))
+      }
       this.seenMessageIds.add(messageId)
-    }).finally(() => {
+    }
+    // Release the lock while listeners run. The SDK exposes AAMP blobs after dispatch.
+    const pending = deliver().finally(() => {
       this.pendingMessages.delete(messageId)
       this.pendingGroups.delete(pending)
+      if (typeof route === 'string') for (const attachment of attachments) this.blobs.delete(attachment.blobId)
     })
-    this.pendingGroups.add(pending)
+    if (route === 'group') this.pendingGroups.add(pending)
     this.pendingMessages.set(messageId, pending)
     void pending.catch(retry)
   }

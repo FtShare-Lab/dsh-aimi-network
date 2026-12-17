@@ -47,6 +47,9 @@ if (!jmapSource.includes("headerMap['delivered-to']")) {
   await run('git', ['apply', '--whitespace=nowarn', aampDeliveredToPatch], aampDir)
   jmapSource = await readFile(resolve(aampDir, 'packages/sdks/nodejs/src/jmap-push.ts'), 'utf8')
 }
+if (!jmapSource.includes('host.skipMail')) {
+  await run('git', ['apply', '--whitespace=nowarn', resolve(root, 'patches/aamp-jmap-routing.patch')], aampDir)
+}
 if (!clientSource.includes('recordSentAck')) {
   const ackPatch = clientSource.includes('shouldSendAck') ? aampAckAfter0322Patch : aampAckPatch
   await run('git', ['apply', '--whitespace=nowarn', ackPatch], aampDir)

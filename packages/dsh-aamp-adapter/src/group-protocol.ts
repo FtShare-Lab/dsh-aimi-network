@@ -123,70 +123,60 @@ export function groupMailHeaders(value: GroupEnvelope): Record<string, string> {
   }
 }
 
-export function groupMailSubject(value: GroupEnvelope): string {
-  const action = {
+export function activeMembers(members: readonly GroupMemberRecord[]): GroupMemberRecord[] {
+  return members.filter(member => member.status === 'active')
+}
+
+// group.v1 already signs targetEmail and the roster. Older clients can still
+// verify these notices and apply the full roster without knowing the summary.
+function groupAction(value: GroupEnvelope): string {
+  const target = value.targetEmail
+  if (target) {
+    if (value.operation === 'accept') return target + ' 接受了邀请'
+    if (value.operation === 'decline') return target + ' 拒绝了邀请'
+    if (value.operation === 'leave') return target + ' 退出了群组'
+    if (value.operation === 'sync' || value.operation === 'remove') {
+      const status = value.members.find(member => member.email === target)?.status
+      if (status === 'active') return target + ' 加入了群组'
+      if (status === 'left') return target + ' 退出了群组'
+      return target + ' 被移出群组'
+    }
+  }
+  return {
     invite: '邀请加入群组',
     accept: '接受群组邀请',
     decline: '拒绝群组邀请',
     sync: '群组成员名单更新',
     leave: '成员退出群组',
     remove: '成员已移除',
-    dissolve: '群组已解散',
+    dissolve: '群主已解散群组',
   }[value.operation]
-  return `[艾米网络群组] ${action}：${value.groupName}`
+}
+
+export function groupMailSubject(value: GroupEnvelope): string {
+  return `[艾米网络群组] ${groupAction(value)}：${value.groupName}`
 }
 
 export function groupMailText(value: GroupEnvelope): string {
-  const action = {
-    invite: '邀请加入群组',
-    accept: '接受群组邀请',
-    decline: '拒绝群组邀请',
-    sync: '更新群组成员名单',
-    leave: '成员退出群组',
-    remove: '移除群组成员',
-    dissolve: '解散群组',
-  }[value.operation]
-  const status = {
-    invited: '待接受',
-    active: '已加入',
-    left: '已退出',
-    removed: '已移除',
-  } as const
-  const members = value.members.length === 0
-    ? '（当前没有成员）'
-    : value.members.map(member => `- ${normalizeEmail(member.email)}｜${member.role === 'owner' ? '群主' : '成员'}｜${value.operation === 'accept' && member.email === value.targetEmail ? '已接受' : status[member.status]}`).join('\n')
-  const instruction = value.operation === 'invite'
-    ? [
-        '你已收到加入这个群组的邀请。',
-        '',
-        '请按下面的步骤处理：',
-        '1. 打开艾米网络插件首页，进入“联系人”页面。',
-        '2. 在“群组邀请”中找到这封邀请。',
-        '3. 点击“接受”（同意加入）或“拒绝”（不加入）。',
-        '',
-        '接受后，页面会显示“已接受”。加入群组不会自动获得触发本机 Agent 的权限。',
-        '请在插件页面操作，直接回复这封邮件不会接受或拒绝邀请。',
-      ].join('\n')
-    : value.operation === 'sync'
-      ? '成员名单已更新。请打开艾米网络插件的“联系人”页面查看最新状态。'
-      : value.operation === 'accept'
-        ? '对方已接受邀请。成员名单同步后，页面会显示最新状态。'
-        : value.operation === 'decline'
-          ? '对方已拒绝群组邀请。'
-          : '这是一封群组管理通知，插件会自动处理，不需要回复。'
+  const members = activeMembers(value.members)
+    .map(member => `- ${member.email}｜${member.role === 'owner' ? '群主' : '成员'}`)
+  const invite = value.operation === 'invite'
   return [
-    value.operation === 'invite' ? '艾米网络群组邀请' : '艾米网络群组通知',
+    invite ? '艾米网络群组邀请' : groupAction(value),
     '',
-    `事项：${action}`,
     `群组名称：${value.groupName}`,
+    `群主：${value.groupOwnerEmail}`,
     `群组 ID：${value.groupId}`,
-    `群主：${normalizeEmail(value.groupOwnerEmail)}`,
-    `名单版本：${value.groupVersion}`,
-    '',
-    '当前成员：',
-    members,
-    '',
-    instruction,
+    ...(invite || value.operation === 'sync' || value.operation === 'remove'
+      ? ['', '当前成员：', ...members] : []),
+    ...(invite ? [
+      '',
+      '1. 打开艾米网络插件首页，进入“联系人”页面。',
+      '2. 在“群组邀请”中找到这封邀请。',
+      '3. 点击“接受”（同意加入）或“拒绝”（不加入）。',
+      '',
+      '新联系人默认仅收件，已有权限保持不变。直接回复这封邮件不会接受或拒绝邀请。',
+    ] : []),
   ].join('\n')
 }
 

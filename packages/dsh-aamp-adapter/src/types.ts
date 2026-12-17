@@ -126,6 +126,7 @@ export interface AampTaskMessage {
   output?: string
   question?: string
   receiveOnly?: boolean
+  canReply?: boolean
   blockedReason?: string
   error?: string
   attachments?: AttachmentRecord[]

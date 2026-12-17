@@ -204,7 +204,7 @@
 .profileActions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .memberList { display: grid; gap: 6px; }
 .memberRow { font-size: 12px; }
-.memberRow > span:nth-child(2), .memberRow > span:nth-child(3) { color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+.memberRow > span:nth-child(2) { color: var(--dsw-alias-label-secondary); white-space: nowrap; }
 .groupActions { display: flex; justify-content: flex-end; gap: 8px; }
 .scheduleEditorTitle { color: var(--dsw-alias-label-primary); font-size: 15px; font-weight: 700; }
 .scheduleEnabled { display: flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: 13px; font-weight: 650; }

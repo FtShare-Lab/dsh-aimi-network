@@ -28,6 +28,7 @@ interface AampTaskMessage {
   output?: string
   question?: string
   receiveOnly?: boolean
+  canReply?: boolean
   blockedReason?: string
   error?: string
   attachments?: AttachmentView[]
@@ -210,7 +211,7 @@ async function copyToClipboard(value: string): Promise<void> {
 }
 
 function hasMessageText(message: AampTaskMessage): boolean {
-  return messageText(message).trim() !== ''
+  return message.intent === 'mail.message' || Boolean(message.attachments?.length) || messageText(message).trim() !== ''
 }
 
 function peerInitial(peer: string): string {
@@ -310,10 +311,6 @@ function statusLabel(status: AampTaskStatus | AampStatusView['connectionState'],
   return t(status)
 }
 
-function groupMemberStatusLabel(status: GroupMemberView['status'], t: AampBodyProps['t']): string {
-  return t(`groupMemberStatus_${status}`)
-}
-
 function capabilityLabel(value: boolean, t: AampBodyProps['t']): string {
   return value ? t('available') : t('unavailable')
 }
@@ -323,6 +320,7 @@ function intentLabel(intent: string, t: AampBodyProps['t']): string {
   if (intent === 'task.result') return t('resultMessage')
   if (intent === 'task.ack') return t('ackMessage')
   if (intent === 'task.help_needed') return t('helpMessage')
+  if (intent === 'mail.message') return t('mailMessage')
   return t('collaborationMessage')
 }
 
@@ -448,16 +446,18 @@ function ChannelDetail({ channel, folder, status, workspaces, t, onRefresh, onWo
     .filter(task => task.messages.some(message => messageFolder(message) === 'inbox'))
     .sort((left, right) => compareTimestampDescending(left.lastMessageAt, right.lastMessageAt))[0]
   const latestTask = [...channel.tasks].sort((left, right) => compareTimestampDescending(left.lastMessageAt, right.lastMessageAt))[0]
-  const localReply = allMessages.find(message => message.mailbox === 'outbox' && message.intent === 'task.result' && message.replySource !== undefined)
+  const localReply = allMessages.find(message => message.mailbox === 'outbox' && message.replySource !== undefined)
   const hasReceivedResult = allMessages.some(message => message.mailbox === 'inbox' && message.intent === 'task.result')
-  const receiveOnly = hasInbound && messages[0]?.receiveOnly
+  const canReply = hasInbound && latestInboundTask?.messages.some(message => message.canReply) === true
+  const receiveOnly = hasInbound && latestInboundTask?.messages.find(message => message.mailbox === 'inbox')?.receiveOnly
+  const regularMail = latestTask?.messages.some(message => message.intent === 'mail.message')
   const replyState = receiveOnly ? t('contactReceive') : folder === 'outbox'
     ? t('sent')
     : localReply?.replySource === 'agent'
       ? t('agentAutoReply')
       : localReply?.replySource === 'user'
         ? t('userReplied')
-        : hasReceivedResult ? t('resultReceived') : t('waitingForReply')
+        : hasReceivedResult ? t('resultReceived') : regularMail ? t('mailMessage') : t('waitingForReply')
   const reply = async (output: string, attachmentPaths: string[]): Promise<void> => {
     if (!latestInboundTask) throw new Error(t('noInboundTask'))
     const result = await api<SendResult>(`/api/ami/aamp/tasks/${encodeURIComponent(latestInboundTask.taskId)}/reply`, { method: 'POST', body: JSON.stringify({ output, attachmentPaths }) })
@@ -470,11 +470,11 @@ function ChannelDetail({ channel, folder, status, workspaces, t, onRefresh, onWo
       <Tag tone={statusTone(channel.status)}>{statusLabel(channel.status, t)}</Tag>
     </div>
     <div className={css.detailSummary}><span>{folder === 'inbox' ? t('inbox') : t('outbox')} · {channel.tasks.length} {t('tasksInChannel')}</span><span>{formatTimestamp(messages[0]?.timestamp ?? channel.lastMessageAt)}</span></div>
-    {!receiveOnly && <WorkspaceSelect t={t} workspaces={workspaces} value={channel.workspacePath} onChange={path => { if (latestTask) void onWorkspaceChange(latestTask.taskId, path) }} />}
+    {!receiveOnly && !regularMail && <WorkspaceSelect t={t} workspaces={workspaces} value={channel.workspacePath} onChange={path => { if (latestTask) void onWorkspaceChange(latestTask.taskId, path) }} />}
     <div className={css.replyState}><span className={css.replyStateDot} />{replyState}</div>
-    {hasInbound && !receiveOnly && latestInboundTask && <ReplyComposer t={t} onSent={reply} />}
+    {hasInbound && (canReply || !receiveOnly) && latestInboundTask && <ReplyComposer t={t} onSent={reply} />}
     <div className={css.timeline}>{messages.length === 0 ? <div className={css.empty}>{t('empty')}</div> : messages.map((message, index) => <MessageCard key={`${message.taskId}-${message.messageId}-${messageFolder(message)}`} message={message} isLatest={index === 0} t={t} />)}</div>
-    {!hasInbound && <div className={css.detailHint}>{t('waitingForReply')}</div>}
+    {!hasInbound && !regularMail && <div className={css.detailHint}>{t('waitingForReply')}</div>}
     <details className={css.metaDisclosure}>
       <summary>{t('agentObservation')}</summary>
       <div className={css.observationGrid}>
@@ -971,7 +971,7 @@ function ContactsPanel({ t }: { t: AampBodyProps['t'] }): ReactNode {
     </section>
     <section className={css.contactsSection}>
       <div className={css.sectionHeader}><div className={css.panelTitle}>{t('groups')}</div><div className={css.contactAdd}><input className={css.input} value={groupName} placeholder={t('groupNamePlaceholder')} onChange={event => { setGroupName(event.target.value) }} /><Button size="sm" disabled={busy || !groupName.trim()} onClick={() => { void createGroup() }}>{t('createGroup')}</Button></div></div>
-       {visibleGroups.length === 0 ? <div className={css.empty}>{t('groupsEmpty')}</div> : <div className={css.groupList}>{visibleGroups.map(group => { const open = expanded.has(group.groupId); const loadingProfile = profileLoading.has(group.groupId); const savingProfile = profileSaving.has(group.groupId); return <article className={css.groupCard} key={group.groupId}><button className={css.groupToggle} type="button" onClick={() => { toggleGroup(group.groupId) }}><span><strong>{group.name}</strong><span className={css.groupMeta}>{t('groupOwner')}: {group.groupOwnerEmail}</span></span><Tag tone={group.state === 'active' ? 'success' : 'neutral'}>{group.localRole === 'owner' ? t('groupOwnerRole') : t('groupMemberRole')}</Tag></button>{open && <div className={css.groupExpanded}><div className={css.groupId}>{t('groupId')}: {group.groupId}</div><div className={css.memberList}>{group.members.map(member => <div className={css.memberRow} key={member.email}><span>{member.email}</span><span>{member.role === 'owner' ? t('groupOwnerRole') : t('groupMemberRole')}</span><span>{groupMemberStatusLabel(member.status, t)}</span><Tag tone={member.contactPermission === 'execute' ? 'success' : 'neutral'}>{member.contactPermission === 'execute' ? t('contactExecute') : t('contactReceive')}</Tag>{group.localRole === 'owner' && member.email !== group.groupOwnerEmail && member.status === 'active' && <Button size="sm" disabled={busy} onClick={() => { void mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/members/${encodeURIComponent(member.email)}`, { method: 'DELETE' })) }}>{t('remove')}</Button>}</div>)}</div><div className={css.profileEditor}><label className={css.label}><span>{t('groupProfile')}</span><textarea className={css.textarea} value={profileDrafts[group.groupId] ?? ''} placeholder={loadingProfile ? t('groupProfileLoading') : t('groupProfilePlaceholder')} disabled={loadingProfile || savingProfile} onChange={event => { setProfileDrafts(current => ({ ...current, [group.groupId]: event.target.value })) }} /></label><div className={css.profileActions}><span className={css.groupMeta}>{profiles[group.groupId]?.updatedAt ? `${t('groupProfileUpdated')}: ${formatTimestamp(profiles[group.groupId].updatedAt)}` : ''}</span><Button size="sm" variant="primary" disabled={loadingProfile || savingProfile} onClick={() => { void saveProfile(group.groupId) }}>{savingProfile ? t('saving') : t('save')}</Button></div></div>{(group.localRole === 'owner' && group.state === 'active') && <div className={css.contactAdd}><input className={css.input} value={inviteEmails[group.groupId] ?? ''} placeholder={t('invitePlaceholder')} onChange={event => { setInviteEmails(current => ({ ...current, [group.groupId]: event.target.value })) }} /><Button size="sm" disabled={busy || !(inviteEmails[group.groupId] ?? '').trim()} onClick={() => { void mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/invites`, { method: 'POST', body: JSON.stringify({ email: inviteEmails[group.groupId] }) })).then(() => { setInviteEmails(current => ({ ...current, [group.groupId]: '' })) }) }}>{t('invite')}</Button><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`) }}>{t('groupSync')}</Button><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/dissolve`) }}>{t('groupDissolve')}</Button></div>}{group.localRole === 'member' && <div className={css.groupActions}><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`) }}>{t('groupSync')}</Button>{group.state === 'active' && <Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/leave`) }}>{t('groupLeave')}</Button>}</div>}</div>}</article> })}</div>}
+       {visibleGroups.length === 0 ? <div className={css.empty}>{t('groupsEmpty')}</div> : <div className={css.groupList}>{visibleGroups.map(group => { const open = expanded.has(group.groupId); const loadingProfile = profileLoading.has(group.groupId); const savingProfile = profileSaving.has(group.groupId); return <article className={css.groupCard} key={group.groupId}><button className={css.groupToggle} type="button" onClick={() => { toggleGroup(group.groupId) }}><span><strong>{group.name}</strong><span className={css.groupMeta}>{t('groupOwner')}: {group.groupOwnerEmail}</span></span><Tag tone={group.state === 'active' ? 'success' : 'neutral'}>{group.localRole === 'owner' ? t('groupOwnerRole') : t('groupMemberRole')}</Tag></button>{open && <div className={css.groupExpanded}><div className={css.groupId}>{t('groupId')}: {group.groupId}</div><div className={css.memberList}>{group.members.filter(member => member.status === 'active').map(member => <div className={css.memberRow} key={member.email}><span>{member.email}</span><span>{member.role === 'owner' ? t('groupOwnerRole') : t('groupMemberRole')}</span><Tag tone={member.contactPermission === 'execute' ? 'success' : 'neutral'}>{member.contactPermission === 'execute' ? t('contactExecute') : t('contactReceive')}</Tag>{group.localRole === 'owner' && member.email !== group.groupOwnerEmail && <Button size="sm" disabled={busy} onClick={() => { void mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/members/${encodeURIComponent(member.email)}`, { method: 'DELETE' })) }}>{t('remove')}</Button>}</div>)}</div><div className={css.profileEditor}><label className={css.label}><span>{t('groupProfile')}</span><textarea className={css.textarea} value={profileDrafts[group.groupId] ?? ''} placeholder={loadingProfile ? t('groupProfileLoading') : t('groupProfilePlaceholder')} disabled={loadingProfile || savingProfile} onChange={event => { setProfileDrafts(current => ({ ...current, [group.groupId]: event.target.value })) }} /></label><div className={css.profileActions}><span className={css.groupMeta}>{profiles[group.groupId]?.updatedAt ? `${t('groupProfileUpdated')}: ${formatTimestamp(profiles[group.groupId].updatedAt)}` : ''}</span><Button size="sm" variant="primary" disabled={loadingProfile || savingProfile} onClick={() => { void saveProfile(group.groupId) }}>{savingProfile ? t('saving') : t('save')}</Button></div></div>{(group.localRole === 'owner' && group.state === 'active') && <div className={css.contactAdd}><input className={css.input} value={inviteEmails[group.groupId] ?? ''} placeholder={t('invitePlaceholder')} onChange={event => { setInviteEmails(current => ({ ...current, [group.groupId]: event.target.value })) }} /><Button size="sm" disabled={busy || !(inviteEmails[group.groupId] ?? '').trim()} onClick={() => { void mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/invites`, { method: 'POST', body: JSON.stringify({ email: inviteEmails[group.groupId] }) })).then(() => { setInviteEmails(current => ({ ...current, [group.groupId]: '' })) }) }}>{t('invite')}</Button><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`) }}>{t('groupSync')}</Button><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/dissolve`) }}>{t('groupDissolve')}</Button></div>}{group.localRole === 'member' && <div className={css.groupActions}><Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/sync`) }}>{t('groupSync')}</Button>{group.state === 'active' && <Button size="sm" disabled={busy} onClick={() => { void runGroupAction(`/api/ami/aamp/groups/${encodeURIComponent(group.groupId)}/leave`) }}>{t('groupLeave')}</Button>}</div>}</div>}</article> })}</div>}
     </section>
   </section>
 }

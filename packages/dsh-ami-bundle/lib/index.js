@@ -4351,6 +4351,7 @@ var JmapPushClient = class extends TinyEmitter {
 	processEmail(email) {
 		const headerMap = {};
 		for (const h of email.headers ?? []) headerMap[h.name.toLowerCase()] = h.value.trim();
+		if (this.skipMail?.(headerMap)) return;
 		const fromAddr = email.from?.[0]?.email ?? "";
 		const deliveredToHeader = headerMap["delivered-to"] ?? "";
 		const toAddr = deliveredToHeader.match(/<([^>]+)>/)?.[1]?.trim() || deliveredToHeader.trim() || email.to?.[0]?.email || "";
@@ -21097,6 +21098,12 @@ const groupEventSchema = object({
 	messageId: nonEmpty,
 	groupId: nonEmpty.optional(),
 	operation: nonEmpty,
+	invitationVersion: number().int().positive().optional(),
+	roster: object({
+		version: number().int().positive(),
+		members: array(groupMemberSchema),
+		targetEmail: nonEmpty
+	}).optional(),
 	receivedAt: nonEmpty
 }).strict();
 const groupProfileSchema = object({
@@ -21445,6 +21452,7 @@ function allowedSenderKey(ownerEmail, senderEmail) {
 }
 // ../dsh-aamp-adapter/src/group-protocol.ts
 const GROUP_PROTOCOL = "group.v1";
+const GROUP_HEADER = "x-ami-protocol";
 const GROUP_PAYLOAD_BEGIN = "--- 艾米网络协议数据（请勿修改） ---";
 const GROUP_PAYLOAD_END = "--- 协议数据结束 ---";
 const GROUP_PAYLOAD_HEADER = "x-ami-group-payload";
@@ -21525,58 +21533,57 @@ function groupMailHeaders(value) {
 		"X-Ami-Group-Payload": Buffer.from(JSON.stringify(value), "utf8").toString("base64url")
 	};
 }
-function groupMailSubject(value) {
-	return `[艾米网络群组] ${{
+function activeMembers(members) {
+	return members.filter((member) => member.status === "active");
+}
+function groupAction(value) {
+	const target = value.targetEmail;
+	if (target) {
+		if (value.operation === "accept") return target + " 接受了邀请";
+		if (value.operation === "decline") return target + " 拒绝了邀请";
+		if (value.operation === "leave") return target + " 退出了群组";
+		if (value.operation === "sync" || value.operation === "remove") {
+			const status = value.members.find((member) => member.email === target)?.status;
+			if (status === "active") return target + " 加入了群组";
+			if (status === "left") return target + " 退出了群组";
+			return target + " 被移出群组";
+		}
+	}
+	return {
 		invite: "邀请加入群组",
 		accept: "接受群组邀请",
 		decline: "拒绝群组邀请",
 		sync: "群组成员名单更新",
 		leave: "成员退出群组",
 		remove: "成员已移除",
-		dissolve: "群组已解散"
-	}[value.operation]}：${value.groupName}`;
+		dissolve: "群主已解散群组"
+	}[value.operation];
+}
+function groupMailSubject(value) {
+	return `[艾米网络群组] ${groupAction(value)}：${value.groupName}`;
 }
 function groupMailText(value) {
-	const action = {
-		invite: "邀请加入群组",
-		accept: "接受群组邀请",
-		decline: "拒绝群组邀请",
-		sync: "更新群组成员名单",
-		leave: "成员退出群组",
-		remove: "移除群组成员",
-		dissolve: "解散群组"
-	}[value.operation];
-	const status = {
-		invited: "待接受",
-		active: "已加入",
-		left: "已退出",
-		removed: "已移除"
-	};
-	const members = value.members.length === 0 ? "（当前没有成员）" : value.members.map((member) => `- ${normalizeEmail$1(member.email)}｜${member.role === "owner" ? "群主" : "成员"}｜${value.operation === "accept" && member.email === value.targetEmail ? "已接受" : status[member.status]}`).join("\n");
-	const instruction = value.operation === "invite" ? [
-		"你已收到加入这个群组的邀请。",
-		"",
-		"请按下面的步骤处理：",
-		"1. 打开艾米网络插件首页，进入“联系人”页面。",
-		"2. 在“群组邀请”中找到这封邀请。",
-		"3. 点击“接受”（同意加入）或“拒绝”（不加入）。",
-		"",
-		"接受后，页面会显示“已接受”。加入群组不会自动获得触发本机 Agent 的权限。",
-		"请在插件页面操作，直接回复这封邮件不会接受或拒绝邀请。"
-	].join("\n") : value.operation === "sync" ? "成员名单已更新。请打开艾米网络插件的“联系人”页面查看最新状态。" : value.operation === "accept" ? "对方已接受邀请。成员名单同步后，页面会显示最新状态。" : value.operation === "decline" ? "对方已拒绝群组邀请。" : "这是一封群组管理通知，插件会自动处理，不需要回复。";
+	const members = activeMembers(value.members).map((member) => `- ${member.email}｜${member.role === "owner" ? "群主" : "成员"}`);
+	const invite = value.operation === "invite";
 	return [
-		value.operation === "invite" ? "艾米网络群组邀请" : "艾米网络群组通知",
+		invite ? "艾米网络群组邀请" : groupAction(value),
 		"",
-		`事项：${action}`,
 		`群组名称：${value.groupName}`,
+		`群主：${value.groupOwnerEmail}`,
 		`群组 ID：${value.groupId}`,
-		`群主：${normalizeEmail$1(value.groupOwnerEmail)}`,
-		`名单版本：${value.groupVersion}`,
-		"",
-		"当前成员：",
-		members,
-		"",
-		instruction
+		...invite || value.operation === "sync" || value.operation === "remove" ? [
+			"",
+			"当前成员：",
+			...members
+		] : [],
+		...invite ? [
+			"",
+			"1. 打开艾米网络插件首页，进入“联系人”页面。",
+			"2. 在“群组邀请”中找到这封邀请。",
+			"3. 点击“接受”（同意加入）或“拒绝”（不加入）。",
+			"",
+			"新联系人默认仅收件，已有权限保持不变。直接回复这封邮件不会接受或拒绝邀请。"
+		] : []
 	].join("\n");
 }
 function parseGroupMail(input) {
@@ -90259,13 +90266,32 @@ var require_simple_parser = /* @__PURE__ */ __commonJSMin(((exports, module) => 
 		};
 	}
 }));
-// ../dsh-aamp-adapter/src/imap-client.ts
+// ../dsh-aamp-adapter/src/mail-message.ts
 var import_mailparser = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports = {
 		MailParser: require_mail_parser(),
 		simpleParser: require_simple_parser()
 	};
 })))();
+function isGroupMail(headers) {
+	return headers[GROUP_HEADER]?.trim().toLowerCase() === GROUP_PROTOCOL;
+}
+/** Even malformed group control must never fall through to AAMP. */
+function mailboxRoute(message) {
+	if (isGroupMail(message.headers)) return "group";
+	if (!message.headers["x-aamp-intent"] || !message.headers["x-aamp-taskid"]) return "mail";
+	try {
+		const task = parseAampHeaders(message);
+		if (task && "intent" in task && [
+			"task.dispatch",
+			"task.result",
+			"task.ack",
+			"task.help_needed"
+		].includes(task.intent)) return task;
+	} catch {}
+	return "mail";
+}
+// ../dsh-aamp-adapter/src/imap-client.ts
 function sleep(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -90320,6 +90346,7 @@ var ImapAampClient = class {
 	blobs = /* @__PURE__ */ new Map();
 	listeners = /* @__PURE__ */ new Map();
 	groupListeners = /* @__PURE__ */ new Set();
+	mailListeners = /* @__PURE__ */ new Set();
 	/** The adapter uses this narrow seam for its validated ACK path. */
 	smtpSender = { sendAck: (input) => this.sendAck(input) };
 	constructor(options) {
@@ -90333,6 +90360,10 @@ var ImapAampClient = class {
 	}
 	onGroupMessage(listener) {
 		this.groupListeners.add(listener);
+		return this;
+	}
+	onMailMessage(listener) {
+		this.mailListeners.add(listener);
 		return this;
 	}
 	emit(event, ...args) {
@@ -90634,35 +90665,12 @@ var ImapAampClient = class {
 				const batch = [...current.backlog].sort((a, b) => b - a).slice(0, Math.max(1, limit));
 				const list = opts?.newOnly && previousUid > 0 ? batch.filter((uid) => uid > previousUid) : [.../* @__PURE__ */ new Set([...current.retry, ...batch])];
 				if (list.length === 0) continue;
-				const headers = await client.fetchAll(list, {
-					uid: true,
-					headers: [
-						"X-AAMP-Intent",
-						"X-AAMP-TaskId",
-						"X-Ami-Protocol"
-					]
-				}, { uid: true });
-				const byUid = new Map(headers.map((message) => [message.uid, message]));
 				for (const uid of list) {
 					const retry = (error) => {
 						current.retry.add(uid);
 						this.emit("error", /* @__PURE__ */ new Error(`IMAP message ${path}/${uid} will be retried: ${describeError(error)}`));
 					};
 					try {
-						const headerMessage = byUid.get(uid);
-						if (!headerMessage?.headers) {
-							current.retry.add(uid);
-							continue;
-						}
-						const headerText = headerMessage.headers.toString("utf8");
-						const isAamp = /^x-aamp-intent:/im.test(headerText) && /^x-aamp-taskid:/im.test(headerText);
-						const isGroup = /^x-ami-protocol:\s*group\.v1/im.test(headerText);
-						if (!isAamp && !isGroup) {
-							current.backlog.delete(uid);
-							current.retry.delete(uid);
-							count += 1;
-							continue;
-						}
 						const message = await client.fetchOne(uid, {
 							uid: true,
 							source: true,
@@ -90673,8 +90681,7 @@ var ImapAampClient = class {
 							continue;
 						}
 						current.retry.delete(uid);
-						if (isGroup) await this.processGroupRawMessage(message, JSON.stringify([path, validity]), retry);
-						else await this.processRawMessage(message, JSON.stringify([path, validity]), retry);
+						await this.processRawMessage(message, JSON.stringify([path, validity]), retry);
 						current.backlog.delete(uid);
 						count += 1;
 					} catch (error) {
@@ -90698,74 +90705,44 @@ var ImapAampClient = class {
 	async processRawMessage(message, scope, retry) {
 		const parsed = await (0, import_mailparser.simpleParser)(message.source);
 		const headers = headerMap$1(parsed);
-		const messageId = headers["message-id"]?.trim() || `<imap-${Buffer.from(scope).toString("base64url")}-${message.uid}@local>`;
+		const messageId = headers["message-id"]?.trim() || `<imap-${createHash("sha256").update(message.source).digest("hex")}@local>`;
 		if (this.seenMessageIds.has(messageId)) return;
 		const active = this.pendingMessages.get(messageId);
 		if (active) {
 			active.catch(retry);
 			return;
 		}
-		const from = firstAddress(parsed.from);
-		const to = this.options.email;
-		let subject = parsed.subject ?? headers.subject ?? "";
-		let bodyText = parsed.text ?? "";
-		let effectiveHeaders = headers;
-		let effectiveFrom = from;
-		let effectiveAttachments = parsed.attachments.map((attachment, index) => {
+		const attachments = parsed.attachments.map((attachment, index) => {
 			const blobId = `imap:${scope}:${message.uid}:${index}`;
 			this.blobs.set(blobId, attachment.content);
 			return attachmentRecord(attachment, blobId);
 		});
-		if (!headers["x-aamp-intent"] || !headers["x-aamp-taskid"]) return;
-		const parsedMessage = parseAampHeaders({
-			from: effectiveFrom,
-			to,
+		const mail = {
 			messageId,
-			subject,
-			headers: effectiveHeaders,
-			bodyText
-		});
-		if (!parsedMessage) return;
-		if ("bodyText" in parsedMessage) parsedMessage.bodyText = bodyText;
-		const result = taskMessageWithMetadata(parsedMessage, receivedAt(message), effectiveAttachments);
-		const pending = this.emitMessage(result).then(() => {
-			this.seenMessageIds.add(messageId);
-		}).finally(() => {
-			this.pendingMessages.delete(messageId);
-		});
-		this.pendingMessages.set(messageId, pending);
-		pending.catch(retry);
-	}
-	async processGroupRawMessage(message, scope, retry) {
-		const parsed = await (0, import_mailparser.simpleParser)(message.source);
-		const headers = headerMap$1(parsed);
-		const messageId = headers["message-id"]?.trim() || `<imap-${Buffer.from(scope).toString("base64url")}-${message.uid}@local>`;
-		if (this.seenMessageIds.has(messageId)) return;
-		const active = this.pendingMessages.get(messageId);
-		if (active) {
-			active.catch(retry);
-			return;
-		}
-		if (!parseGroupMail({
-			bodyText: parsed.text ?? "",
-			headers
-		})) return;
-		const messageData = {
-			messageId,
-			from: firstAddress(parsed.from),
+			from: firstAddress(parsed.from) || "unknown@local",
 			to: this.options.email,
 			subject: parsed.subject ?? headers.subject ?? "",
 			bodyText: parsed.text ?? "",
 			headers,
-			receivedAt: receivedAt(message)
+			receivedAt: receivedAt(message),
+			...attachments.length ? { attachments } : {}
 		};
-		const pending = Promise.all([...this.groupListeners].map((listener) => listener(messageData))).then(() => {
+		const route = mailboxRoute(mail);
+		const deliver = async () => {
+			if (route === "group") for (const listener of this.groupListeners) await listener(mail);
+			else if (route === "mail") for (const listener of this.mailListeners) await listener(mail);
+			else {
+				if ("bodyText" in route) route.bodyText = mail.bodyText;
+				await this.emitMessage(taskMessageWithMetadata(route, mail.receivedAt, attachments));
+			}
 			this.seenMessageIds.add(messageId);
-		}).finally(() => {
+		};
+		const pending = deliver().finally(() => {
 			this.pendingMessages.delete(messageId);
 			this.pendingGroups.delete(pending);
+			if (typeof route === "string") for (const attachment of attachments) this.blobs.delete(attachment.blobId);
 		});
-		this.pendingGroups.add(pending);
+		if (route === "group") this.pendingGroups.add(pending);
 		this.pendingMessages.set(messageId, pending);
 		pending.catch(retry);
 	}
@@ -90782,10 +90759,12 @@ function authHeader(email, auth) {
 function headerMap(email) {
 	return Object.fromEntries((email.headers ?? []).filter((header) => typeof header.name === "string" && typeof header.value === "string").map((header) => [header.name.toLowerCase(), header.value.trim()]));
 }
-/** Reads ordinary group-control mail beside the existing AAMP JMAP client. */
+/** Reads ordinary and group-control mail beside the existing AAMP JMAP client. */
 var JmapGroupClient = class {
 	options;
 	listeners = /* @__PURE__ */ new Set();
+	mailListeners = /* @__PURE__ */ new Set();
+	scannedIds = /* @__PURE__ */ new Set();
 	seen = /* @__PURE__ */ new Set();
 	timer;
 	running = false;
@@ -90798,6 +90777,10 @@ var JmapGroupClient = class {
 	}
 	onGroupMessage(listener) {
 		this.listeners.add(listener);
+		return this;
+	}
+	onMailMessage(listener) {
+		this.mailListeners.add(listener);
 		return this;
 	}
 	async start() {
@@ -90845,62 +90828,110 @@ var JmapGroupClient = class {
 		const session = await sessionResponse.json();
 		const accountId = session.primaryAccounts?.["urn:ietf:params:jmap:mail"] ?? Object.keys(session.accounts ?? {})[0];
 		if (!accountId) throw new Error("JMAP group mailbox has no mail account");
-		const ids = ((await this.call([[
-			"Email/query",
+		const pageSize = 50;
+		const pending = [];
+		let position = 0;
+		const scanned = /* @__PURE__ */ new Set();
+		const folders = (await this.call([[
+			"Mailbox/get",
 			{
 				accountId,
-				sort: [{
-					property: "receivedAt",
-					isAscending: false
-				}],
-				limit: 50
+				properties: ["id", "role"]
 			},
-			"groupQuery"
-		]])).find(([name]) => name === "Email/query")?.[1])?.ids ?? [];
-		if (ids.length === 0) return;
-		const list = ((await this.call([[
-			"Email/get",
-			{
-				accountId,
-				ids,
-				properties: [
-					"id",
-					"subject",
-					"from",
-					"to",
-					"headers",
-					"messageId",
-					"receivedAt",
-					"textBody",
-					"bodyValues"
-				],
-				fetchTextBodyValues: true,
-				maxBodyValueBytes: 262144
-			},
-			"groupGet"
-		]])).find(([name]) => name === "Email/get")?.[1])?.list ?? [];
-		for (const email of list.sort((left, right) => Date.parse(left.receivedAt ?? "") - Date.parse(right.receivedAt ?? ""))) {
-			const headers = headerMap(email);
-			const messageId = email.messageId?.[0] ?? email.id ?? "";
-			if (!messageId || this.seen.has(messageId)) continue;
-			const bodyPart = email.textBody?.[0]?.partId;
-			const bodyText = bodyPart ? email.bodyValues?.[bodyPart]?.value ?? "" : "";
-			if (!parseGroupMail({
-				bodyText,
-				headers
-			})) continue;
-			const message = {
-				messageId,
-				from: email.from?.[0]?.email ?? "",
-				to: email.to?.[0]?.email ?? this.options.email,
-				subject: email.subject ?? "",
-				bodyText,
-				headers,
-				receivedAt: email.receivedAt ?? (/* @__PURE__ */ new Date()).toISOString()
-			};
-			for (const listener of this.listeners) await listener(message);
-			this.seen.add(messageId);
+			"folders"
+		]])).find(([name]) => name === "Mailbox/get")?.[1];
+		const excluded = new Set(folders?.list?.filter((folder) => [
+			"sent",
+			"drafts",
+			"trash",
+			"junk"
+		].includes(folder.role)).map((folder) => folder.id));
+		const filter = excluded.size ? { inMailboxOtherThan: [...excluded] } : void 0;
+		while (this.running) {
+			const query = (await this.call([[
+				"Email/query",
+				{
+					accountId,
+					filter,
+					sort: [{
+						property: "receivedAt",
+						isAscending: false
+					}],
+					position,
+					limit: pageSize
+				},
+				"groupQuery"
+			]])).find(([name]) => name === "Email/query")?.[1];
+			if (!query?.ids) throw new Error("JMAP mailbox scan: missing Email/query result");
+			const ids = query.ids;
+			if (!ids.length || ids.every((id) => scanned.has(id) || this.scannedIds.has(id))) break;
+			for (const id of ids) {
+				if (!scanned.has(id) && !this.scannedIds.has(id)) pending.push(id);
+				scanned.add(id);
+			}
+			if (ids.length < (query?.limit ?? pageSize)) break;
+			position += ids.length;
 		}
+		const completed = [];
+		while (pending.length && this.running) {
+			const ids = pending.splice(-50);
+			const list = ((await this.call([[
+				"Email/get",
+				{
+					accountId,
+					ids,
+					properties: [
+						"id",
+						"mailboxIds",
+						"subject",
+						"from",
+						"to",
+						"headers",
+						"messageId",
+						"receivedAt",
+						"textBody",
+						"bodyValues",
+						"attachments"
+					],
+					fetchTextBodyValues: true
+				},
+				"groupGet"
+			]])).find(([name]) => name === "Email/get")?.[1])?.list;
+			if (!list) throw new Error("JMAP mailbox scan: missing Email/get result");
+			for (const email of list.sort((a, b) => Date.parse(a.receivedAt ?? "") - Date.parse(b.receivedAt ?? ""))) {
+				if (!this.running) return;
+				const folders = Object.keys(email.mailboxIds ?? {});
+				if (folders.length && folders.every((id) => excluded.has(id))) continue;
+				await this.receive(email);
+				if (email.id) completed.push(email.id);
+			}
+		}
+		for (const id of completed) this.scannedIds.add(id);
+	}
+	async receive(email) {
+		const messageId = email.messageId?.[0] || email.id;
+		if (!messageId || this.seen.has(messageId)) return;
+		const bodyText = (email.textBody ?? []).map((part) => email.bodyValues?.[part.partId ?? ""]?.value ?? "").join("\n");
+		const attachments = (email.attachments ?? []).flatMap((item) => item.blobId ? [{
+			blobId: item.blobId,
+			filename: item.name || "attachment",
+			contentType: item.type || "application/octet-stream",
+			size: item.size ?? 0
+		}] : []);
+		const message = {
+			messageId,
+			from: email.from?.[0]?.email || "unknown@local",
+			to: this.options.email,
+			subject: email.subject ?? "",
+			bodyText,
+			headers: headerMap(email),
+			receivedAt: email.receivedAt ?? (/* @__PURE__ */ new Date()).toISOString(),
+			...attachments.length ? { attachments } : {}
+		};
+		const route = mailboxRoute(message);
+		if (route === "group") for (const listener of this.listeners) await listener(message);
+		else if (route === "mail") for (const listener of this.mailListeners) await listener(message);
+		this.seen.add(messageId);
 	}
 };
 // ../dsh-aamp-adapter/src/mail-identity.ts
@@ -92245,6 +92276,30 @@ var DshAampAdapter = class extends Service {
 	/** Send a result for an existing inbound task. */
 	async sendReply(taskId, output, replySource = "user", attachments, approval) {
 		await this.startPromise;
+		if (this.threads().get(taskId) === void 0) {
+			const original = this.ordinaryMailRecord(taskId);
+			if (original === void 0) throw new Error(`No AAMP thread or regular mail is mapped for task ${taskId}`);
+			if (replySource === "agent") throw new Error("普通邮件只能由用户回复");
+			const plan = {
+				email: this.requireConfiguredEmail(),
+				taskId,
+				output,
+				original,
+				...attachments ? {
+					attachments,
+					attachmentRecords: attachments.map(attachmentView)
+				} : {}
+			};
+			if (attachmentSize(attachments) > this.config.maxAttachmentBytes) throw new Error(`AAMP attachments exceed ${this.config.maxAttachmentBytes} bytes`);
+			this.assertOutboundPolicy("user");
+			const request = this.sendApprovalRequest("reply", plan.email, [original.from], original.title ?? "", output, attachments);
+			return this.gateSendApproval({
+				request,
+				recipients: [original.from],
+				toolName: "mail_reply",
+				execute: () => this.executeOrdinaryReply(plan)
+			});
+		}
 		this.requireClient();
 		const plan = await this.prepareReplySend(taskId, output, replySource, attachments);
 		const request = this.sendApprovalRequest("reply", plan.email, [plan.thread.peer], plan.thread.title, output, attachments);
@@ -92255,6 +92310,48 @@ var DshAampAdapter = class extends Service {
 			toolName: "aamp_reply",
 			execute: () => this.executeReplySend(plan)
 		});
+	}
+	ordinaryMailRecord(taskId) {
+		return [...this.deliveries().entries()].map(([, record]) => record).find((record) => record.taskId === taskId && record.intent === "mail.message" && (record.mailbox ?? "inbox") === "inbox" && this.belongsToOwner(record.ownerEmail));
+	}
+	async executeOrdinaryReply(plan) {
+		const subject = plan.original.title?.trim() || "(无主题)";
+		const replySubject = /^re\s*:/i.test(subject) ? subject : `Re: ${subject}`;
+		const transport = await this.mailTransport(plan.email);
+		const sender = this.createImapClient(plan.email, transport);
+		try {
+			const messageId = await sender.sendRawMail({
+				to: plan.original.from,
+				subject: replySubject,
+				text: plan.output,
+				headers: {
+					"In-Reply-To": plan.original.messageId,
+					References: plan.original.messageId
+				},
+				inReplyTo: plan.original.messageId,
+				...plan.attachments?.length ? { attachments: plan.attachments } : {}
+			});
+			const timestamp = now();
+			await this.deliveries().put(this.deliveryKey(messageId, "outbox"), {
+				ownerEmail: plan.email,
+				messageId,
+				taskId: plan.taskId,
+				intent: "mail.message",
+				mailbox: "outbox",
+				status: "delivered",
+				title: replySubject,
+				bodyText: plan.output,
+				replySource: "user",
+				...plan.attachmentRecords?.length ? { attachments: plan.attachmentRecords } : {},
+				from: plan.email,
+				to: plan.original.from,
+				receivedAt: timestamp,
+				updatedAt: timestamp
+			});
+			return { status: "submitted" };
+		} finally {
+			sender.disconnect();
+		}
 	}
 	async prepareReplySend(taskId, output, replySource, attachments) {
 		const email = this.requireConfiguredEmail();
@@ -92335,7 +92432,9 @@ var DshAampAdapter = class extends Service {
 	/** Reconcile historical JMAP mail after the SDK's in-memory bootstrap. */
 	async reconcileRecentEmails() {
 		await this.startPromise;
-		return this.reconcileHistorical(this.requireClient());
+		const count = await this.reconcileHistorical(this.requireClient());
+		await this.groupClient?.refresh();
+		return count;
 	}
 	/** Validate a mailbox without changing the active account or local state. */
 	async validateMailbox(input) {
@@ -92845,9 +92944,15 @@ var DshAampAdapter = class extends Service {
 		const records = [...this.deliveries().entries()].map(([, record]) => record).filter((record) => groupVisible(record.groupId)).filter((record) => email !== void 0 && (record.ownerEmail?.toLowerCase() === email || record.ownerEmail === void 0 && (record.from.toLowerCase() === email || record.to.toLowerCase() === email)));
 		const threads = [...this.threads().entries()].map(([, thread]) => thread).filter((thread) => groupVisible(thread.groupId)).filter((thread) => email !== void 0 && (thread.ownerEmail?.toLowerCase() === email || thread.ownerEmail === void 0));
 		const visibleTaskIds = new Set(records.filter((record) => {
-			if (record.intent !== "task.dispatch") return false;
+			if (record.intent !== "task.dispatch" && record.intent !== "mail.message") return false;
 			return (record.mailbox ?? (record.from.toLowerCase() === email ? "outbox" : "inbox")) === "outbox" ? record.from.toLowerCase() === email : record.to.toLowerCase() === email;
 		}).map((record) => record.taskId));
+		const deliveriesByTask = /* @__PURE__ */ new Map();
+		for (const record of records) {
+			const taskRecords = deliveriesByTask.get(record.taskId);
+			if (taskRecords) taskRecords.push(record);
+			else deliveriesByTask.set(record.taskId, [record]);
+		}
 		const grouped = /* @__PURE__ */ new Map();
 		for (const record of records) {
 			if (!visibleTaskIds.has(record.taskId) || record.intent === "task.dispatch.part" || record.intent === "task.ack") continue;
@@ -92869,7 +92974,8 @@ var DshAampAdapter = class extends Service {
 				...record.bodyText ? { bodyText: record.bodyText } : {},
 				...record.output ? { output: record.output } : {},
 				...record.question ? { question: record.question } : {},
-				...mailbox === "inbox" && !record.sessionId && record.status === "delivered" ? { receiveOnly: true } : {},
+				...mailbox === "inbox" && !record.sessionId && record.status === "delivered" && record.intent !== "mail.message" ? { receiveOnly: true } : {},
+				...record.intent === "mail.message" && mailbox === "inbox" ? { canReply: true } : {},
 				...record.blockedReason ? { blockedReason: record.blockedReason } : {},
 				...record.error ? { error: record.error } : {},
 				...record.attachments?.length ? { attachments: record.attachments } : {},
@@ -92893,7 +92999,7 @@ var DshAampAdapter = class extends Service {
 				peer: direction === "outbound" ? record.to : record.from,
 				direction,
 				folders: [mailbox],
-				status: taskStatus(records.filter((item) => item.taskId === record.taskId)),
+				status: "pending",
 				...record.sessionId ? { sessionId: record.sessionId } : thread?.sessionId ? { sessionId: thread.sessionId } : {},
 				...thread?.sessionKey ? { sessionKey: thread.sessionKey } : {},
 				...thread?.workspacePath ? { workspacePath: thread.workspacePath } : {},
@@ -92925,7 +93031,7 @@ var DshAampAdapter = class extends Service {
 			});
 		}
 		for (const task of grouped.values()) {
-			task.status = taskStatus(records.filter((record) => record.taskId === task.taskId));
+			task.status = taskStatus(deliveriesByTask.get(task.taskId) ?? []);
 			task.direction = task.folders.includes("inbox") && !task.folders.includes("outbox") ? "inbound" : "outbound";
 			if (task.sessionId !== void 0) task.sessionState = this.sessionState(task.sessionId);
 			task.messages.sort((left, right) => compareTimestampDescending(left.timestamp, right.timestamp));
@@ -93242,8 +93348,12 @@ var DshAampAdapter = class extends Service {
 			});
 			this.client = client;
 			this.bindAckGate(client);
-			if (useImap) client.onGroupMessage((message) => this.runInbound(`group:${message.messageId}`, () => this.handleGroupMessage(message), true));
-			else {
+			if (useImap) {
+				client.onGroupMessage((message) => this.runInbound(`group:${message.messageId}`, () => this.handleGroupMessage(message), true));
+				client.onMailMessage((message) => this.runInbound(`mail:${message.messageId}`, () => this.handleOrdinaryMail(message), true));
+			} else {
+				const push = client.jmapClient;
+				push.skipMail = isGroupMail;
 				this.groupClient = new JmapGroupClient({
 					baseUrl,
 					email,
@@ -93251,6 +93361,7 @@ var DshAampAdapter = class extends Service {
 					pollInterval: this.config.reconnectIntervalMs
 				});
 				this.groupClient.onGroupMessage((message) => this.runInbound(`group:${message.messageId}`, () => this.handleGroupMessage(message), true));
+				this.groupClient.onMailMessage((message) => this.runInbound(`mail:${message.messageId}`, () => this.handleOrdinaryMail(message), true));
 			}
 			client.on("task.dispatch", (task) => {
 				return this.runInbound(task.messageId ?? `${task.intent}:${task.taskId}`, () => this.handleDispatch(task), useImap);
@@ -93519,9 +93630,9 @@ var DshAampAdapter = class extends Service {
 		const normalizedGroupId = groupId?.trim();
 		if (!normalizedGroupId || this.domain === void 0) return void 0;
 		const group = this.groups().get(this.groupKey(normalizedGroupId));
-		if (group === void 0) return void 0;
+		if (group?.state !== "active") return void 0;
 		const profile = this.groupProfiles().get(this.groupProfileKey(normalizedGroupId));
-		const members = group.members.map((member) => `- ${member.email}｜${member.role === "owner" ? "群主" : "成员"}｜${member.status === "active" ? "已加入" : member.status === "invited" ? "待接受" : member.status === "left" ? "已退出" : "已移除"}｜本地权限：${this.contactPermission(member.email) ?? "未添加"}`).join("\n");
+		const members = activeMembers(group.members).map((member) => `- ${member.email}｜${member.role === "owner" ? "群主" : "成员"}｜本地权限：${this.contactPermission(member.email) ?? "未添加"}`).join("\n");
 		return [
 			"本地群组上下文（只读，不改变联系人权限或群组权限）：",
 			`群组名称：${group.name}`,
@@ -93614,7 +93725,7 @@ var DshAampAdapter = class extends Service {
 			localRole: group.localRole,
 			version: group.version,
 			state: group.state,
-			members: group.members.map((member) => ({
+			members: activeMembers(group.members).map((member) => ({
 				...member,
 				contactPermission: this.contactPermission(member.email) ?? "none"
 			})),
@@ -93630,7 +93741,7 @@ var DshAampAdapter = class extends Service {
 			targetEmail: invite.targetEmail,
 			groupVersion: invite.groupVersion,
 			status: invite.status,
-			members: invite.members.map((member) => ({
+			members: activeMembers(invite.members).map((member) => ({
 				...member,
 				contactPermission: this.contactPermission(member.email) ?? "none"
 			})),
@@ -93730,7 +93841,6 @@ var DshAampAdapter = class extends Service {
 			members,
 			updatedAt: now()
 		};
-		await this.groups().put(this.groupKey(group.groupId, owner), next);
 		await this.sendGroupEnvelope(email, {
 			operation: "invite",
 			groupId: group.groupId,
@@ -93738,12 +93848,24 @@ var DshAampAdapter = class extends Service {
 			groupOwnerEmail: group.groupOwnerEmail,
 			ownerPublicKey: group.ownerPublicKey ?? group.signingPublicKey ?? "",
 			groupVersion: group.version,
-			members: group.members,
+			members: activeMembers(group.members),
 			invitationId,
 			targetEmail: email,
 			signingPrivateKey: group.signingPrivateKey
 		});
+		await this.groupEvents().put(this.memberInviteKey(group, email), {
+			ownerEmail: owner,
+			groupId,
+			messageId: invitationId,
+			operation: "invite-sent",
+			invitationVersion: group.version,
+			receivedAt: now()
+		});
+		await this.groups().put(this.groupKey(group.groupId, owner), next);
 		return this.groupView(next);
+	}
+	memberInviteKey(group, email) {
+		return `invite:${this.groupKey(group.groupId, group.ownerEmail)}\n${email}`;
 	}
 	async acceptGroupInvite(invitationId) {
 		await this.domainReady;
@@ -93757,7 +93879,7 @@ var DshAampAdapter = class extends Service {
 		const invite = this.groupInvites().get(key);
 		if (invite === void 0 || invite.status !== "pending") throw new Error("群组邀请不存在或已处理");
 		const timestamp = now();
-		const members = [...invite.members.filter((member) => member.email !== owner), {
+		const members = [...activeMembers(invite.members).filter((member) => member.email !== owner), {
 			email: owner,
 			role: "member",
 			status: "invited"
@@ -93784,7 +93906,7 @@ var DshAampAdapter = class extends Service {
 			groupOwnerEmail: invite.groupOwnerEmail,
 			ownerPublicKey: invite.ownerPublicKey,
 			groupVersion: invite.groupVersion,
-			members,
+			members: activeMembers(members),
 			invitationId,
 			targetEmail: owner
 		});
@@ -93794,7 +93916,7 @@ var DshAampAdapter = class extends Service {
 			status: "accepted",
 			updatedAt: timestamp
 		});
-		for (const member of invite.members.filter((member) => member.status === "active")) await this.ensureReceiveContact(member.email);
+		for (const member of activeMembers(invite.members)) await this.ensureReceiveContact(member.email);
 	}
 	async declineGroupInvite(invitationId) {
 		await this.domainReady;
@@ -93814,7 +93936,7 @@ var DshAampAdapter = class extends Service {
 			groupOwnerEmail: invite.groupOwnerEmail,
 			ownerPublicKey: invite.ownerPublicKey,
 			groupVersion: invite.groupVersion,
-			members: invite.members,
+			members: activeMembers(invite.members),
 			invitationId,
 			targetEmail: owner
 		});
@@ -93824,23 +93946,37 @@ var DshAampAdapter = class extends Service {
 			updatedAt: now()
 		});
 	}
-	async broadcastGroupSync(group, extraRecipients = []) {
-		const recipients = [.../* @__PURE__ */ new Set([...group.members.filter((member) => member.status === "active").map((member) => member.email), ...extraRecipients.map(normalizeMailbox)])].filter((email) => email !== normalizeMailbox(group.groupOwnerEmail));
-		await this.sendRoster(group, recipients);
+	async broadcastGroupSync(group, targetEmail) {
+		const members = group.members.filter((member) => member.status === "active" || member.email === targetEmail);
+		const recipients = members.filter((member) => member.role !== "owner" && member.status !== "left");
+		if (members.some((member) => member.email === targetEmail && member.status === "left")) {
+			const key = `sync:${this.groupKey(group.groupId, group.ownerEmail)}:${targetEmail}`;
+			if (this.groupEvents().get(key)) await this.groupEvents().delete(key);
+		}
+		const roster = {
+			version: group.version,
+			members,
+			targetEmail
+		};
+		await this.sendRoster(group, recipients.map(({ email }) => ({
+			email,
+			roster
+		})));
 	}
 	async sendRoster(group, recipients) {
-		const failed = (await Promise.allSettled(recipients.map(async (recipient) => {
-			const key = `sync:${this.groupKey(group.groupId, group.ownerEmail)}:${recipient}`;
+		const failed = (await Promise.allSettled(recipients.map(async ({ email, roster }) => {
+			const key = `sync:${this.groupKey(group.groupId, group.ownerEmail)}:${email}`;
 			const events = this.groupEvents();
 			try {
-				await this.sendGroupEnvelope(recipient, {
+				await this.sendGroupEnvelope(email, {
 					operation: "sync",
 					groupId: group.groupId,
 					groupName: group.name,
 					groupOwnerEmail: group.groupOwnerEmail,
 					ownerPublicKey: group.ownerPublicKey ?? group.signingPublicKey ?? "",
-					groupVersion: group.version,
-					members: group.members,
+					groupVersion: roster?.version ?? group.version,
+					members: roster?.members ?? activeMembers(group.members),
+					targetEmail: roster?.targetEmail,
 					signingPrivateKey: group.signingPrivateKey
 				});
 			} catch (error) {
@@ -93848,13 +93984,14 @@ var DshAampAdapter = class extends Service {
 					ownerEmail: group.ownerEmail,
 					groupId: group.groupId,
 					operation: "sync-failed",
-					messageId: recipient,
-					receivedAt: now()
+					messageId: email,
+					receivedAt: now(),
+					roster
 				});
 				throw error;
 			}
 			if (events.get(key)) await events.delete(key);
-		}))).flatMap((result, index) => result.status === "rejected" ? [recipients[index]] : []);
+		}))).flatMap((result, index) => result.status === "rejected" ? [recipients[index].email] : []);
 		if (failed.length) throw new Error("群组名单发送失败：" + failed.join("、"));
 	}
 	async syncGroup(groupId) {
@@ -93864,7 +94001,10 @@ var DshAampAdapter = class extends Service {
 		if (group.localRole === "owner") await this.withGroupChange(groupId, async () => {
 			const latest = this.groupRecord(groupId);
 			if (latest.state !== "active") return;
-			const failed = [...this.groupEvents().entries()].map(([, event]) => event).filter((event) => event.operation === "sync-failed" && event.ownerEmail === latest.ownerEmail && event.groupId === groupId).map((event) => event.messageId).filter((email) => latest.members.some((member) => member.email === email && member.status === "active"));
+			const failed = [...this.groupEvents().entries()].map(([, event]) => event).filter((event) => event.operation === "sync-failed" && event.ownerEmail === latest.ownerEmail && event.groupId === groupId).filter((event) => event.roster || latest.members.some((member) => member.email === event.messageId && member.status === "active")).map((event) => ({
+				email: event.messageId,
+				roster: event.roster
+			}));
 			if (failed.length) await this.sendRoster(latest, failed);
 		});
 		if (this.groupClient) await this.groupClient.refresh();
@@ -93892,7 +94032,7 @@ var DshAampAdapter = class extends Service {
 			updatedAt: now()
 		};
 		await this.groups().put(this.groupKey(group.groupId, owner), next);
-		await this.broadcastGroupSync(next, [email]);
+		await this.broadcastGroupSync(next, email);
 		return this.groupView(next);
 	}
 	async leaveGroup(groupId) {
@@ -93906,14 +94046,16 @@ var DshAampAdapter = class extends Service {
 			await this.dissolveGroupLocked(groupId);
 			return;
 		}
+		const invitation = [...this.groupInvites().entries()].map(([, record]) => record).filter((record) => record.ownerEmail === owner && record.groupId === groupId && (record.status === "accepted" || record.status === "active")).sort((a, b) => b.groupVersion - a.groupVersion)[0];
 		await this.sendGroupEnvelope(group.groupOwnerEmail, {
 			operation: "leave",
+			invitationId: invitation?.invitationId,
 			groupId: group.groupId,
 			groupName: group.name,
 			groupOwnerEmail: group.groupOwnerEmail,
 			ownerPublicKey: group.ownerPublicKey ?? "",
 			groupVersion: group.version,
-			members: group.members,
+			members: activeMembers(group.members),
 			targetEmail: owner
 		});
 		await this.groups().put(this.groupKey(group.groupId, owner), {
@@ -93941,7 +94083,7 @@ var DshAampAdapter = class extends Service {
 			groupOwnerEmail: group.groupOwnerEmail,
 			ownerPublicKey: group.ownerPublicKey ?? group.signingPublicKey ?? "",
 			groupVersion: group.version + 1,
-			members: group.members.map((item) => item.email === owner ? {
+			members: activeMembers(group.members).map((item) => item.email === owner ? {
 				...item,
 				status: "removed"
 			} : item),
@@ -93957,30 +94099,45 @@ var DshAampAdapter = class extends Service {
 	async handleGroupMessage(message) {
 		const owner = this.requireConfiguredEmail().toLowerCase();
 		const envelope = parseGroupMail(message);
-		if (!envelope || message.to.trim().toLowerCase() !== owner) return;
-		if (readConfig(this.config.inboundContactPolicy) === "welcome" && [
-			"invite",
-			"sync",
-			"remove",
-			"dissolve"
-		].includes(envelope.operation) && !verifyGroupEnvelope(envelope)) return;
+		if (normalizeMailbox(message.to) !== owner) return;
+		if (!envelope) return this.handleOrdinaryMail(message);
 		await this.withGroupChange(envelope.groupId, () => this.applyGroupMessage(owner, message, envelope));
+	}
+	groupControlIsValid(owner, message, envelope) {
+		const sender = normalizeMailbox(message.from);
+		const group = this.groups().get(this.groupKey(envelope.groupId, owner));
+		if (!isMailboxAddress(sender) || !envelope.groupId.trim() || !envelope.messageId.trim()) return false;
+		if (group && (group.groupOwnerEmail !== envelope.groupOwnerEmail || group.ownerPublicKey !== envelope.ownerPublicKey)) return false;
+		if ([
+			"accept",
+			"decline",
+			"leave"
+		].includes(envelope.operation)) {
+			if (!group || group.localRole !== "owner" || group.state !== "active" || sender === owner || sender !== envelope.targetEmail || envelope.groupVersion > group.version) return false;
+			const member = group.members.find((item) => item.email === sender);
+			if (!member) return false;
+			const sent = this.groupEvents().get(this.memberInviteKey(group, sender));
+			if (envelope.operation === "leave") return (member.status === "active" || member.status === "invited") && (!sent || envelope.groupVersion >= (sent.invitationVersion ?? 1) && (!envelope.invitationId || envelope.invitationId === sent.messageId));
+			return member.status === "invited" && Boolean(envelope.invitationId) && (!sent || envelope.invitationId === sent.messageId && envelope.groupVersion === sent.invitationVersion);
+		}
+		if (sender !== envelope.groupOwnerEmail || sender === owner || !verifyGroupEnvelope(envelope)) return false;
+		if (envelope.operation !== "dissolve") {
+			const owners = envelope.members.filter((member) => member.role === "owner");
+			if (owners.length !== 1 || owners[0].email !== sender || owners[0].status !== "active" || envelope.members.some((member) => !isMailboxAddress(member.email)) || new Set(envelope.members.map((member) => member.email)).size !== envelope.members.length) return false;
+		}
+		if (envelope.operation === "invite") return envelope.targetEmail === owner && Boolean(envelope.invitationId);
+		if (envelope.operation === "remove" && !envelope.targetEmail) return false;
+		return group?.localRole === "member";
 	}
 	async applyGroupMessage(owner, message, envelope) {
 		if (owner !== this.ownerEmail()) return;
 		const eventKey = `${owner}\n${envelope.messageId}`;
 		if (this.groupEvents().get(eventKey) || this.groupEvents().get(`${owner}\n${message.messageId}`)) return;
+		if (!this.groupControlIsValid(owner, message, envelope)) return this.handleOrdinaryMail(message);
 		const sender = normalizeMailbox(message.from);
-		const target = envelope.targetEmail?.trim().toLowerCase();
-		if ([
-			"accept",
-			"decline",
-			"leave"
-		].includes(envelope.operation) && target !== sender) return;
+		let changedRoster;
 		if (envelope.operation === "invite") {
-			if (target !== owner || sender !== envelope.groupOwnerEmail || !verifyGroupEnvelope(envelope) || envelope.groupOwnerEmail === owner) return;
 			const invitationId = envelope.invitationId;
-			if (!invitationId) return;
 			const invite = {
 				ownerEmail: owner,
 				invitationId,
@@ -94001,9 +94158,7 @@ var DshAampAdapter = class extends Service {
 			await this.groupInvites().put(`${owner}\n${invitationId}`, invite);
 		} else if (envelope.operation === "accept" || envelope.operation === "decline") {
 			const group = this.groups().get(this.groupKey(envelope.groupId, owner));
-			if (!group || group.state !== "active" || group.localRole !== "owner" || sender !== target) return;
-			const member = group.members.find((item) => item.email === sender);
-			if (!member || member.status !== "invited") return;
+			if (!group) return;
 			if (envelope.operation === "decline") await this.groups().put(this.groupKey(group.groupId, owner), {
 				...group,
 				members: group.members.map((item) => item.email === sender ? {
@@ -94024,14 +94179,20 @@ var DshAampAdapter = class extends Service {
 				};
 				await this.ensureReceiveContact(sender);
 				await this.groups().put(this.groupKey(group.groupId, owner), next);
-				await this.broadcastGroupSync(next);
+				changedRoster = next;
 			}
-		} else if (envelope.operation === "sync") {
-			const current = this.groups().get(this.groupKey(envelope.groupId, owner));
-			if (!current || current.localRole !== "member" || current.groupOwnerEmail !== sender || sender !== envelope.groupOwnerEmail || current.ownerPublicKey !== envelope.ownerPublicKey || !verifyGroupEnvelope(envelope) || envelope.groupVersion <= current.version) return;
+		} else if (envelope.operation === "sync" || envelope.operation === "remove") {
+			const current = this.groupRecord(envelope.groupId);
+			if (envelope.groupVersion <= current.version) return;
 			if (current.state === "active" || current.state === "pending") {
 				const localMember = envelope.members.find((member) => member.email === owner);
-				if (localMember?.status === "active") {
+				if (envelope.operation === "remove" && envelope.targetEmail === owner) await this.groups().put(this.groupKey(current.groupId, owner), {
+					...current,
+					state: "removed",
+					version: envelope.groupVersion,
+					updatedAt: now()
+				});
+				else if (localMember?.status === "active") {
 					const group = {
 						ownerEmail: owner,
 						groupId: envelope.groupId,
@@ -94045,7 +94206,7 @@ var DshAampAdapter = class extends Service {
 						createdAt: current.createdAt,
 						updatedAt: now()
 					};
-					for (const member of envelope.members.filter((member) => member.status === "active")) await this.ensureReceiveContact(member.email);
+					for (const member of activeMembers(envelope.members)) await this.ensureReceiveContact(member.email);
 					await this.groups().put(this.groupKey(envelope.groupId, owner), group);
 					const invite = [...this.groupInvites().entries()].map(([, record]) => record).find((record) => record.groupId === envelope.groupId && record.ownerEmail === owner && record.status === "accepted");
 					if (invite) await this.groupInvites().put(`${owner}\n${invite.invitationId}`, {
@@ -94062,13 +94223,13 @@ var DshAampAdapter = class extends Service {
 				});
 			}
 		} else if (envelope.operation === "leave") {
-			const group = this.groups().get(this.groupKey(envelope.groupId, owner));
-			if (!group || group.state !== "active" || group.localRole !== "owner" || sender === owner) return;
+			const group = this.groupRecord(envelope.groupId);
 			const member = group.members.find((item) => item.email === sender);
-			if (!member || member.status !== "active") return;
+			if (!member || member.status !== "active" && member.status !== "invited") return;
+			const changed = member.status === "active";
 			const next = {
 				...group,
-				version: group.version + 1,
+				version: changed ? group.version + 1 : group.version,
 				members: group.members.map((item) => item.email === sender ? {
 					...item,
 					status: "left"
@@ -94076,14 +94237,14 @@ var DshAampAdapter = class extends Service {
 				updatedAt: now()
 			};
 			await this.groups().put(this.groupKey(group.groupId, owner), next);
-			await this.broadcastGroupSync(next);
+			if (changed) changedRoster = next;
 		} else if (envelope.operation === "dissolve") {
-			if (!verifyGroupEnvelope(envelope)) return;
-			const group = this.groups().get(this.groupKey(envelope.groupId, owner));
-			if (group && group.localRole === "member" && sender === group.groupOwnerEmail && envelope.groupVersion > group.version && group.ownerPublicKey === envelope.ownerPublicKey) await this.groups().put(this.groupKey(group.groupId, owner), {
+			const group = this.groupRecord(envelope.groupId);
+			if (envelope.groupVersion <= group.version) return;
+			await this.groups().put(this.groupKey(group.groupId, owner), {
 				...group,
 				state: "dissolved",
-				version: Math.max(group.version, envelope.groupVersion),
+				version: envelope.groupVersion,
 				members: envelope.members,
 				updatedAt: now()
 			});
@@ -94095,6 +94256,7 @@ var DshAampAdapter = class extends Service {
 			operation: envelope.operation,
 			receivedAt: now()
 		});
+		if (changedRoster) await this.broadcastGroupSync(changedRoster, sender);
 	}
 	localGroupContext(peer) {
 		const owner = this.ownerEmail() ?? "";
@@ -94615,7 +94777,7 @@ var DshAampAdapter = class extends Service {
 		const date = requestedDate?.trim() || localDate(/* @__PURE__ */ new Date(), timeZone);
 		const filtered = (await this.listTasks()).map((task) => ({
 			...task,
-			messages: task.messages.filter((message) => !message.receiveOnly && localDate(message.timestamp, timeZone) === date)
+			messages: task.messages.filter((message) => !message.receiveOnly && message.intent !== "mail.message" && localDate(message.timestamp, timeZone) === date)
 		})).filter((task) => task.messages.length > 0).map((task) => ({
 			taskId: task.taskId,
 			channelId: task.channelId,
@@ -94810,6 +94972,7 @@ var DshAampAdapter = class extends Service {
 	deliveryKey(messageId, mailbox) {
 		const direct = this.deliveries().get(messageId);
 		if (direct === void 0) return messageId;
+		if (direct.ownerEmail && !this.belongsToOwner(direct.ownerEmail)) return `${this.ownerEmail()}\n${mailbox}\n${messageId}`;
 		return (direct.mailbox ?? (direct.from === readConfig(this.config.email) ? "outbox" : "inbox")) === mailbox ? messageId : `${messageId}:${mailbox}`;
 	}
 	findThread(task, groupId) {
@@ -94828,7 +94991,7 @@ var DshAampAdapter = class extends Service {
 			return;
 		}
 		if (this.hasDeliveredInboundDispatch(task.taskId)) return;
-		if (this.contactPermission(task.from, task) === "receive") {
+		if (this.contactPermission(task.from, task) !== "execute") {
 			await this.recordReceiveOnlyDispatch(task);
 			return;
 		}
@@ -94860,6 +95023,46 @@ var DshAampAdapter = class extends Service {
 		});
 		this.activeDispatches.set(task.messageId, processing);
 		return processing;
+	}
+	async inboxAttachments(items, key) {
+		if (!items?.length) return [];
+		const directory = createHash("sha256").update(key).digest("hex");
+		try {
+			return await downloadReceivedAttachments(this.requireClient(), items, directory, this.config.maxAttachmentBytes);
+		} catch (error) {
+			this.ctx.logger.warn(`Mailbox attachment unavailable: ${String(error)}`);
+			return items.map(({ filename, contentType, size, blobId }) => ({
+				filename,
+				contentType,
+				size,
+				blobId
+			}));
+		}
+	}
+	/** Save regular mailbox mail without sending it through the AAMP executor. */
+	async handleOrdinaryMail(message) {
+		const owner = this.requireConfiguredEmail().toLowerCase();
+		if (message.to.trim().toLowerCase() !== owner) return;
+		const taskId = `mail:${createHash("sha256").update(owner).update("\n").update(message.messageId).digest("hex").slice(0, 32)}`;
+		const inboundKey = this.deliveryKey(message.messageId, "inbox");
+		if (this.deliveries().get(inboundKey) !== void 0) return;
+		const attachments = await this.inboxAttachments(message.attachments, taskId);
+		const timestamp = message.receivedAt || now();
+		await this.deliveries().put(inboundKey, {
+			ownerEmail: owner,
+			messageId: message.messageId,
+			taskId,
+			intent: "mail.message",
+			mailbox: "inbox",
+			status: "delivered",
+			title: message.subject || "(无主题)",
+			bodyText: message.bodyText,
+			...attachments.length ? { attachments } : {},
+			from: message.from,
+			to: message.to,
+			receivedAt: timestamp,
+			updatedAt: now()
+		});
 	}
 	async handleWelcomeDispatch(task) {
 		const email = this.requireConfiguredEmail().toLowerCase();
@@ -94935,6 +95138,7 @@ var DshAampAdapter = class extends Service {
 		const inboundKey = this.deliveryKey(task.messageId, "inbox");
 		if (this.deliveries().get(inboundKey) !== void 0) return;
 		const timestamp = eventTimestamp(task);
+		const attachments = await this.inboxAttachments(task.attachments, task.messageId);
 		await this.deliveries().put(inboundKey, {
 			...this.ownerEmail() ? { ownerEmail: this.ownerEmail() } : {},
 			messageId: task.messageId,
@@ -94945,12 +95149,7 @@ var DshAampAdapter = class extends Service {
 			title: task.title || task.subject,
 			bodyText: task.bodyText,
 			blockedReason: "联系人权限为仅收件，未触发 Agent。",
-			...task.attachments?.length ? { attachments: task.attachments.map((attachment) => ({
-				filename: attachment.filename,
-				contentType: attachment.contentType,
-				size: attachment.size,
-				blobId: attachment.blobId
-			})) } : {},
+			...attachments.length ? { attachments } : {},
 			from: task.from,
 			to: task.to,
 			receivedAt: timestamp,
@@ -95391,6 +95590,7 @@ var DshAampAdapter = class extends Service {
 	}
 	async handleAck(ack) {
 		if (!await this.authorizeRelatedEvent(ack.taskId, ack.from, ack.to)) return;
+		if (!this.senderIsAllowed(ack.from, ack)) return;
 		if (ack.messageId && this.deliveries().get(this.deliveryKey(ack.messageId, "inbox"))?.status === "delivered") return;
 		if (this.hasInboundIntent(ack.taskId, "task.ack")) return;
 		const timestamp = now();
@@ -95405,7 +95605,6 @@ var DshAampAdapter = class extends Service {
 			});
 		}
 		const thread = this.threads().get(ack.taskId);
-		if (!this.senderIsAllowed(ack.from, ack)) return;
 		if (ack.messageId && thread) await this.recordInbound(ack.messageId, ack.taskId, ack.intent, ack.from, ack.to, {}, receivedAt);
 		if (thread && ack.messageId) {
 			const owner = this.ownerEmail();
@@ -95557,7 +95756,7 @@ var DshAampAdapter = class extends Service {
 		const thread = this.threads().get(taskId);
 		if (!thread || normalizeMailbox(thread.peer) !== normalizeMailbox(from)) return false;
 		if (thread.ownerEmail !== void 0 && normalizeMailbox(thread.ownerEmail) !== currentEmail) return false;
-		if (this.contactPermission(from) === "receive") return thread.groupId === void 0;
+		if (this.contactPermission(from) !== "execute") return thread.groupId === void 0 || this.localGroupContext(from).groupIds.includes(thread.groupId);
 		try {
 			const context = await this.authorizeThreadExchange(thread, currentEmail, from, "inbound");
 			return thread.groupId === void 0 || context.groupIds.includes(thread.groupId) || context.targetGroupId === thread.groupId;
@@ -96760,6 +96959,7 @@ function taskStatus(records) {
 	if (records.some((record) => record.resultStatus === "rejected")) return "rejected";
 	if (records.some((record) => record.intent === "task.result")) return "completed";
 	if (records.some((record) => record.intent === "task.dispatch" && record.status === "delivered")) return "delivered";
+	if (records.some((record) => record.intent === "mail.message" && record.status === "delivered")) return "delivered";
 	return "pending";
 }
 function hasDisplayContent(record) {

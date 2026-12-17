@@ -308,7 +308,7 @@ window.__ModuleLoader__.load({
 			input.remove();
 		}
 		function hasMessageText(message) {
-			return messageText(message).trim() !== "";
+			return message.intent === "mail.message" || Boolean(message.attachments?.length) || messageText(message).trim() !== "";
 		}
 		function peerInitial(peer) {
 			return peer.trim().charAt(0).toUpperCase() || "?";
@@ -406,9 +406,6 @@ window.__ModuleLoader__.load({
 		function statusLabel(status, t) {
 			return t(status);
 		}
-		function groupMemberStatusLabel(status, t) {
-			return t(`groupMemberStatus_${status}`);
-		}
 		function capabilityLabel(value, t) {
 			return value ? t("available") : t("unavailable");
 		}
@@ -417,6 +414,7 @@ window.__ModuleLoader__.load({
 			if (intent === "task.result") return t("resultMessage");
 			if (intent === "task.ack") return t("ackMessage");
 			if (intent === "task.help_needed") return t("helpMessage");
+			if (intent === "mail.message") return t("mailMessage");
 			return t("collaborationMessage");
 		}
 		function sessionStateLabel(state, t) {
@@ -794,10 +792,12 @@ window.__ModuleLoader__.load({
 			const allMessages = channel.tasks.flatMap((task) => task.messages).filter(isTimelineMessage);
 			const latestInboundTask = [...channel.tasks].filter((task) => task.messages.some((message) => messageFolder(message) === "inbox")).sort((left, right) => compareTimestampDescending(left.lastMessageAt, right.lastMessageAt))[0];
 			const latestTask = [...channel.tasks].sort((left, right) => compareTimestampDescending(left.lastMessageAt, right.lastMessageAt))[0];
-			const localReply = allMessages.find((message) => message.mailbox === "outbox" && message.intent === "task.result" && message.replySource !== void 0);
+			const localReply = allMessages.find((message) => message.mailbox === "outbox" && message.replySource !== void 0);
 			const hasReceivedResult = allMessages.some((message) => message.mailbox === "inbox" && message.intent === "task.result");
-			const receiveOnly = hasInbound && messages[0]?.receiveOnly;
-			const replyState = receiveOnly ? t("contactReceive") : folder === "outbox" ? t("sent") : localReply?.replySource === "agent" ? t("agentAutoReply") : localReply?.replySource === "user" ? t("userReplied") : hasReceivedResult ? t("resultReceived") : t("waitingForReply");
+			const canReply = hasInbound && latestInboundTask?.messages.some((message) => message.canReply) === true;
+			const receiveOnly = hasInbound && latestInboundTask?.messages.find((message) => message.mailbox === "inbox")?.receiveOnly;
+			const regularMail = latestTask?.messages.some((message) => message.intent === "mail.message");
+			const replyState = receiveOnly ? t("contactReceive") : folder === "outbox" ? t("sent") : localReply?.replySource === "agent" ? t("agentAutoReply") : localReply?.replySource === "user" ? t("userReplied") : hasReceivedResult ? t("resultReceived") : regularMail ? t("mailMessage") : t("waitingForReply");
 			const reply = async (output, attachmentPaths) => {
 				if (!latestInboundTask) throw new Error(t("noInboundTask"));
 				const result = await api(`/api/ami/aamp/tasks/${encodeURIComponent(latestInboundTask.taskId)}/reply`, {
@@ -842,7 +842,7 @@ window.__ModuleLoader__.load({
 							t("tasksInChannel")
 						] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: formatTimestamp(messages[0]?.timestamp ?? channel.lastMessageAt) })]
 					}),
-					!receiveOnly && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(WorkspaceSelect, {
+					!receiveOnly && !regularMail && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(WorkspaceSelect, {
 						t,
 						workspaces,
 						value: channel.workspacePath,
@@ -854,7 +854,7 @@ window.__ModuleLoader__.load({
 						className: AampBody_module_default.replyState,
 						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: AampBody_module_default.replyStateDot }), replyState]
 					}),
-					hasInbound && !receiveOnly && latestInboundTask && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ReplyComposer, {
+					hasInbound && (canReply || !receiveOnly) && latestInboundTask && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ReplyComposer, {
 						t,
 						onSent: reply
 					}),
@@ -869,7 +869,7 @@ window.__ModuleLoader__.load({
 							t
 						}, `${message.taskId}-${message.messageId}-${messageFolder(message)}`))
 					}),
-					!hasInbound && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					!hasInbound && !regularMail && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 						className: AampBody_module_default.detailHint,
 						children: t("waitingForReply")
 					}),
@@ -2348,17 +2348,16 @@ window.__ModuleLoader__.load({
 											}),
 											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 												className: AampBody_module_default.memberList,
-												children: group.members.map((member) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+												children: group.members.filter((member) => member.status === "active").map((member) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 													className: AampBody_module_default.memberRow,
 													children: [
 														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: member.email }),
 														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: member.role === "owner" ? t("groupOwnerRole") : t("groupMemberRole") }),
-														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: groupMemberStatusLabel(member.status, t) }),
 														/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tag, {
 															tone: member.contactPermission === "execute" ? "success" : "neutral",
 															children: member.contactPermission === "execute" ? t("contactExecute") : t("contactReceive")
 														}),
-														group.localRole === "owner" && member.email !== group.groupOwnerEmail && member.status === "active" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+														group.localRole === "owner" && member.email !== group.groupOwnerEmail && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
 															size: "sm",
 															disabled: busy,
 															onClick: () => {
@@ -3040,6 +3039,7 @@ window.__ModuleLoader__.load({
 			"resultMessage": "结果",
 			"ackMessage": "已接收",
 			"helpMessage": "需要帮助",
+			"mailMessage": "普通邮件",
 			"collaborationMessage": "协作消息",
 			"session": "dsh 会话",
 			"openSession": "打开会话",
@@ -3111,10 +3111,6 @@ window.__ModuleLoader__.load({
 			"groupAccepted": "已接受",
 			"groupOwnerRole": "群主",
 			"groupMemberRole": "成员",
-			"groupMemberStatus_invited": "待接受",
-			"groupMemberStatus_active": "已加入",
-			"groupMemberStatus_left": "已退出",
-			"groupMemberStatus_removed": "已移除",
 			"groupInvitePending": "待处理邀请",
 			"groupAccept": "接受",
 			"groupDecline": "拒绝",
@@ -3271,6 +3267,7 @@ window.__ModuleLoader__.load({
 			"resultMessage": "Result",
 			"ackMessage": "Acknowledgement",
 			"helpMessage": "Help requested",
+			"mailMessage": "Regular email",
 			"collaborationMessage": "Collaboration message",
 			"session": "dsh session",
 			"openSession": "Open session",
@@ -3342,10 +3339,6 @@ window.__ModuleLoader__.load({
 			"groupAccepted": "Accepted",
 			"groupOwnerRole": "Owner",
 			"groupMemberRole": "Member",
-			"groupMemberStatus_invited": "Invited",
-			"groupMemberStatus_active": "Active",
-			"groupMemberStatus_left": "Left",
-			"groupMemberStatus_removed": "Removed",
 			"groupInvitePending": "Pending invitation",
 			"groupAccept": "Accept",
 			"groupDecline": "Decline",
