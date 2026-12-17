@@ -23,6 +23,9 @@ if (checksumMatch.groups?.digest?.toLowerCase() !== actualChecksum) throw new Er
 const list = execFileSync('tar', ['-tzf', archive], tarOptions)
 const required = [
   'package/package.json',
+  'package/icon.svg',
+  'package/locale/en.json',
+  'package/locale/zh.json',
   'package/cordis.patch.yml',
   'package/lib/index.js',
   'package/lib/client.js',
@@ -76,6 +79,9 @@ if (removedMailEncryption.test(payload) || removedMailEncryption.test(serverBund
 if (bundleForbidden.test(serverBundle)) throw new Error('Release server bundle contains deployment-specific address or path')
 if (manifest.dsh?.client?.platform !== 'web') throw new Error('Release does not declare a web client bundle')
 if (manifest.exports?.['./client'] !== './lib/client.js') throw new Error('Release client export is invalid')
+if (manifest.icon !== './icon.svg') throw new Error('Release does not declare its bundle icon')
+if (manifest.publishConfig?.access !== 'public') throw new Error('Release is not configured as a public npm package')
+if (manifest.engines?.dsh !== '>=0.2.0-rc.2 <0.4.0') throw new Error('Release dsh compatibility range is invalid')
 if (!patch.includes("name: '@ami/dsh-ami-bundle'")) throw new Error('Release patch does not load the packaged host plugin')
 if (!patch.includes('passwordRef: AMI_MAIL_PASSWORD')) throw new Error('Release patch lost the credential reference')
 if (patch.includes('danger-full-access') || patch.includes('approval: never')) throw new Error('Release patch overrides the host permission policy')

@@ -14,11 +14,23 @@
 
 ## 安装
 
-把发布包交给 dsh，然后说：
+在要使用的 dsh profile 中安装艾米网络：
+
+```sh
+dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle
+```
+
+安装完成后重启 dsh，再说：
 
 > 安装并配置艾米网络，按安装流程向我询问所需授权。
 
-安装流程会引导配置 profile、工作区、邮箱授权和联系人权限。
+安装流程会依次检查模型、选择工作区、授权邮箱、验证收发能力和设置联系人权限。更新使用：
+
+```sh
+dsh plugin --profile "$DSH_PROFILE" update @ami/dsh-ami-bundle
+```
+
+`dsh plugin` 会把包写入当前 profile，并按 dsh 的版本检查插件兼容性。不要直接在项目目录执行 `npm install`，也不要手工复制插件文件。
 
 ## 使用示例
 

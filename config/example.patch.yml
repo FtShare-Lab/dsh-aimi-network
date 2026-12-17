@@ -15,6 +15,7 @@
         imapPort: 993
         imapSecure: true
         imapMailbox: INBOX
+        inboundContactPolicy: contacts
         oauthProvider: gmail
         oauthClientId: ''
         oauthAuthorizationUrl: ''
