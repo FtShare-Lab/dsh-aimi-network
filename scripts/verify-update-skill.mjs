@@ -16,7 +16,7 @@ const required = [
   'DSH_PROFILE',
   'npm 注册表',
   'dsh plugin --profile "$DSH_PROFILE" update @ami/dsh-ami-bundle',
-  'engines.dsh',
+  'peerDependencies',
   'SHA-256',
   'dsh plugin --profile',
   '更新过程必须保留',

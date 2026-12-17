@@ -12,9 +12,25 @@ dsh --version
 dsh plugin --profile "$DSH_PROFILE" list
 ```
 
-按[安装与更新](aimi2-ai-install-guide.md)使用 dsh profile 插件命令。dsh 根据当前运行版本检查 `engines.dsh` 和 peer 依赖，艾米网络只在宿主接口边界选择兼容路径。
+按[安装与更新](aimi2-ai-install-guide.md)使用 dsh profile 插件命令。安装时由 pnpm 从当前配置的 npm 注册表解析包；dsh 加载 profile 时根据包的 `peerDependencies` 检查宿主模块版本。包中的 `engines.dsh` 记录艾米网络支持的 dsh 版本范围，供发布校验和包管理器提示使用。
 
 使用原来的 `DSH_HOME` 和 profile 安装发布包。升级宿主 dsh 时保留原数据目录，插件会继续读取邮箱凭据、联系人、任务历史和 session。
+
+## 发布渠道
+
+dsh 官方插件管理器使用 npm 包注册表。组合包在 `package.json` 中声明 `dsh.bundle.patch`，安装命令成功后会自动把该 patch 加入当前 profile：
+
+```sh
+dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle
+```
+
+艾米网络发布包使用公共 npm 包配置。维护者完成构建、测试和发布校验后，在 `packages/dsh-ami-bundle` 目录执行：
+
+```sh
+npm publish --access public
+```
+
+发布后，用户直接使用上面的 dsh 命令安装；更新使用 `dsh plugin --profile "$DSH_PROFILE" update @ami/dsh-ami-bundle`。dsh 没有另一套需要手工登记的插件目录。
 
 ## 宿主差异
 

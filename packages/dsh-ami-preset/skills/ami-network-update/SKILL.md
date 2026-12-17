@@ -27,7 +27,7 @@ dsh plugin --profile "$DSH_PROFILE" list
 dsh plugin --profile "$DSH_PROFILE" update @ami/dsh-ami-bundle
 ```
 
-dsh 会使用当前 profile 的 npm 注册表和回退注册表，检查包的 `engines.dsh` 和 peer 依赖，再写入 profile。不要直接执行项目级 `npm install`，不要手工替换 profile 的 `node_modules`。
+dsh 会使用当前 profile 的 npm 注册表和回退注册表解析包，并在加载 profile 时根据包的 `peerDependencies` 检查宿主模块版本。包的 `engines.dsh` 记录支持范围，供发布校验和包管理器提示使用。不要直接执行项目级 `npm install`，不要手工替换 profile 的 `node_modules`。
 
 更新过程必须保留：
 
