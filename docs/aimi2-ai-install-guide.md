@@ -1,10 +1,12 @@
 # 安装与更新
 
-艾米网络通过 dsh 的 profile 插件管理器安装。插件管理器负责安装包、写入 profile 依赖、检查 dsh 版本并加载 bundle。
+把发布包交给 dsh，然后说：
+
+> 安装并配置艾米网络，按安装流程完成模型检查、邮箱授权、工作区配置和联系人设置。
 
 ## 首次安装
 
-先确认目标 dsh 实例和 profile：
+安装前先读取当前 dsh 的版本、profile 和 `DSH_HOME`：
 
 ```sh
 printf 'DSH_HOME=%s\nDSH_PROFILE=%s\n' "$DSH_HOME" "$DSH_PROFILE"
@@ -12,66 +14,58 @@ dsh --version
 dsh plugin --profile "$DSH_PROFILE" list
 ```
 
-在目标 profile 安装插件：
+2.x 和 3.x 使用同一套艾米网络业务逻辑，插件只在宿主接口处选择对应的兼容路径。
+
+安装流程只需要确认五项：
+
+1. dsh profile；
+2. 当前 dsh 模型是否可以正常回答；
+3. 艾米网络可以读写的工作区绝对路径；
+4. 邮箱地址和邮箱服务商；
+5. 允许向本机发起请求的联系人邮箱。
+
+艾米网络沿用当前 dsh profile 的模型，不单独配置模型。若模型还不能正常回答，先完成 dsh 的模型登录和选择。
+
+将 archive 换成已校验的发布包绝对路径。脚本读取目标 dsh 版本，通过 `dsh plugin --profile` 安装并核对文件。多实例环境用 `DSH_BIN` 指向目标 dsh 可执行文件。
 
 ```sh
-dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle
+archive=/absolute/path/to/ami-dsh-ami-bundle.tgz
+installer=$(mktemp -d)/install.mjs
+tar -xOf "$archive" package/skills/ami-install/dsh-host-compat.mjs > "$installer"
+node "$installer" "$archive"
 ```
 
-安装完成后重启 dsh。首次打开 dsh 后，对助手说：
+不要使用 npm、pnpm 或手工复制源码安装插件。
 
-> 安装并配置艾米网络，按顺序检查模型、工作区、邮箱授权、邮箱连接和联系人权限，每一步完成后再进入下一步。
+安装流程会完成邮箱授权和连接验证：
 
-安装指引按以下顺序执行：
+- Gmail 使用 OAuth 授权；
+- QQ 邮箱使用邮箱授权码；企微邮箱使用安全登录密码。获取方式是打开 `https://exmail.qq.com`，进入“邮箱设置”→“邮箱绑定”→“安全设置”，打开“安全登录”，复制密码后填写到插件；
+- 其他邮箱使用服务商支持的密码、应用专用密码或 OAuth；
+- 选择自动识别时，根据邮箱地址和 DNS 选择收发服务。
 
-1. 确认 dsh 当前模型可以正常回答。艾米网络沿用 dsh profile 的模型和凭据。
-2. 选择艾米网络可以读写的工作区。工作区需要由用户明确授权。
-3. 填写邮箱地址和邮箱服务商，完成 OAuth、应用专用密码或授权码授权。
-4. 点击“验证邮箱连接”，确认认证、发信和收信均可用。
-5. 在“联系人”页面添加允许联系本机的邮箱，并分别设置“仅收件”或“可执行”。
-6. 向已设置为“可执行”的联系人发送测试任务，确认收到回执和结果。
+不需要提前填写 JMAP、IMAP 或 SMTP 地址。自动识别失败时，安装流程才会要求填写这些地址和端口。SMTP 端口留空表示自动使用邮箱服务商的默认值。
 
-密码、授权码和 OAuth 令牌只通过艾米网络设置面板或 dsh 凭据入口输入，不放入聊天消息、命令行或普通配置文件。
+密码、授权码和 OAuth 令牌通过 dsh 凭据入口保存，不经过聊天、命令行或普通配置文件。
 
-邮箱授权方式：
+邮箱验证通过后，在艾米网络的“联系人”页面添加邮箱。双方需要互相执行任务时，各自在本地将对方设为“可执行”。“仅收件”只显示来信，不触发助手。
 
-- Gmail：完成 OAuth 授权；
-- QQ 邮箱：填写邮箱授权码；
-- 企微邮箱：打开 `https://exmail.qq.com`，进入“邮箱设置”→“邮箱绑定”→“安全设置”，打开安全登录并复制密码；
-- 其他邮箱：使用服务商提供的 OAuth、应用专用密码或授权码。
+安装完成后重启目标 dsh，确认模型、邮箱连接、艾米网络面板和测试任务回执正常。
 
-邮箱服务商选择“自动识别”时，插件根据邮箱地址和 DNS 选择收发服务。自动识别失败后，再填写 JMAP、IMAP 和 SMTP 地址。SMTP 端口留空表示使用服务商默认值。
-
-普通安装使用 `inboundContactPolicy: contacts`，只按本地联系人权限处理来信。`welcome` 只适合单独的外部链路测试实例，必须由该实例显式配置，不能作为发布包或用户 profile 的默认值。
+默认 `inboundContactPolicy` 为 `contacts`。需要把某个实例作为外部链路测试入口时，在该实例的插件配置中设置 `inboundContactPolicy: welcome`；普通实例保持默认值。
 
 ## 更新
 
-使用原来的 dsh profile 更新：
+使用原来的 `DSH_HOME`、profile、邮箱、工作区和凭据存储，用新包重复上面的安装命令。
 
-```sh
-dsh plugin --profile "$DSH_PROFILE" update @ami/dsh-ami-bundle
-```
+更新前确认启动环境使用原来的 `DSH_HOME`、`DSH_PROFILE` 和邮箱凭据引用。不要删除或重建原 profile，不要删除邮箱凭据、个人记忆、任务记录、session 或联系人列表。
 
-更新前后必须使用同一个 `DSH_HOME`、profile 和凭据存储。更新插件不会删除邮箱身份、凭据引用、联系人、群组、任务、session、工作区或历史邮件。更新完成后重启 dsh，检查模型、邮箱连接、联系人列表和一封测试任务。
+安装完成后按原方式重启 dsh，再检查模型、邮箱连接、联系人列表和艾米网络面板。
 
-dsh 2.x 和 3.x 使用同一套艾米网络业务逻辑。插件根据宿主版本选择兼容的请求和 Web 接口，更新时不需要复制旧 profile 配置覆盖新 profile。
+更新会自动创建 `group_profiles` 表。已有联系人、群组、profile、邮件、任务和 session 数据继续使用，profile 内容不会被同步或重置。
 
-## 离线安装
-
-没有注册表访问能力时，可以使用维护者提供的已校验 `.tgz` 包。离线包仍通过 dsh 的 profile 插件命令安装：
-
-```sh
-dsh plugin --profile "$DSH_PROFILE" add /absolute/path/to/ami-dsh-ami-bundle.tgz
-```
-
-安装前核对包的 SHA-256。离线安装完成后，仍按首次安装流程重启 dsh、授权邮箱并验证收发能力。
+从 2.x 升级到 3.x 时，保持原来的 `DSH_HOME` 和 profile，按 3.x 的插件加载方式重载。不要用旧配置文件覆盖新 profile；邮箱身份、凭据、联系人、任务历史和 session 从原数据目录保留。
 
 ## 回滚
 
-停止 dsh，使用同一 profile 安装此前保存的版本：
-
-```sh
-dsh plugin --profile "$DSH_PROFILE" add /absolute/path/to/previous-ami-dsh-ami-bundle.tgz
-```
-
-不要删除 profile 数据或重新创建 dsh home。
+停止 dsh，使用更新前的旧包通过同一 profile 安装，再按原方式启动。不要删除 profile 数据。

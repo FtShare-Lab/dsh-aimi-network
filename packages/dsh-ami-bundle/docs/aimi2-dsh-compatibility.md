@@ -12,25 +12,9 @@ dsh --version
 dsh plugin --profile "$DSH_PROFILE" list
 ```
 
-按[安装与更新](aimi2-ai-install-guide.md)使用 dsh profile 插件命令。安装时由 pnpm 从当前配置的 npm 注册表解析包；dsh 加载 profile 时根据包的 `peerDependencies` 检查宿主模块版本。包中的 `engines.dsh` 记录艾米网络支持的 dsh 版本范围，供发布校验和包管理器提示使用。
+按[安装与更新](aimi2-ai-install-guide.md)运行包内脚本。脚本识别 0.2.x、2.x、0.3.x 和 3.x，将发布包按内容摘要保存到目标实例，调用宿主插件命令，再核对前后端文件。
 
 使用原来的 `DSH_HOME` 和 profile 安装发布包。升级宿主 dsh 时保留原数据目录，插件会继续读取邮箱凭据、联系人、任务历史和 session。
-
-## 发布渠道
-
-dsh 官方插件管理器使用 npm 包注册表。组合包在 `package.json` 中声明 `dsh.bundle.patch`，安装命令成功后会自动把该 patch 加入当前 profile：
-
-```sh
-dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle
-```
-
-艾米网络发布包使用公共 npm 包配置。维护者完成构建、测试和发布校验后，在 `packages/dsh-ami-bundle` 目录执行：
-
-```sh
-npm publish --access public
-```
-
-发布后，用户直接使用上面的 dsh 命令安装；更新使用 `dsh plugin --profile "$DSH_PROFILE" update @ami/dsh-ami-bundle`。dsh 没有另一套需要手工登记的插件目录。
 
 ## 宿主差异
 
@@ -57,7 +41,7 @@ npm publish --access public
 | 现象 | 处理 |
 | --- | --- |
 | 升级后显示“未配置邮箱” | 核对启动时的 `DSH_HOME` 和 profile，确认原邮箱和凭据引用仍在该实例。 |
-| 3.x 面板请求返回 HTTP 400 | 使用 dsh profile 插件命令更新插件并重启目标实例，确保没有继续加载旧包。 |
+| 3.x 面板请求返回 HTTP 400 | 旧插件会重复检查已认证的请求。使用包内脚本更新插件并重启目标实例。 |
 | HTTP 401 或 403 | 从当前实例启动时输出的登录链接进入，检查代理传递的 Host 和 Origin。 |
 | 账号存在但连接异常 | 根据面板的认证、发信、收信状态检查凭据和服务地址，点击“验证邮箱连接”。 |
 | 邮件可见但没有回执 | 核对收件方对发件人的权限。“仅收件”和授权前的历史任务都不会自动执行。 |

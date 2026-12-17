@@ -2,39 +2,21 @@
   "name": "@ami/dsh-ami-bundle",
   "version": "1.0.3",
   "description": "艾米网络 AAMP collaboration bundle for dsh",
-  "icon": "./icon.svg",
-  "publishConfig": {
-    "access": "public"
-  },
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./icon": "./icon.svg",
-    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
-    "icon.svg",
-    "locale/*.json",
     "lib",
     "skills",
     "docs",
     "cordis.patch.yml"
   ],
   "license": "MIT",
-  "keywords": [
-    "dsh",
-    "dsh-plugin",
-    "aamp",
-    "email-agent",
-    "ai-collaboration"
-  ],
-  "engines": {
-    "dsh": ">=0.2.0-rc.2 <0.4.0"
-  },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.0",
     "@deepseek-ai/dsh-brand": ">=0.0.1-rc.1",

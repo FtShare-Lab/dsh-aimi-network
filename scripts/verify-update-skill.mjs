@@ -14,12 +14,18 @@ const required = [
   'description:',
   'DSH_HOME',
   'DSH_PROFILE',
-  'npm 注册表',
-  'dsh plugin --profile "$DSH_PROFILE" update @ami/dsh-ami-bundle',
-  'peerDependencies',
-  'SHA-256',
+  'ssh-agent',
+  '~/.ssh/config',
+  'git ls-remote [repository URL removed]',
+  'ssh-keygen -t ed25519',
+  'GitLab API Token',
+  'ssh-keyscan',
+  'known_hosts',
+  'semver',
+  'dist/ami-dsh-ami-bundle-*.tgz',
+  'sha256sum -c',
   'dsh plugin --profile',
-  '更新过程必须保留',
+  '保留原有',
   '回滚',
 ]
 const contents = await Promise.all(sources.map(path => readFile(path, 'utf8')))
@@ -28,7 +34,6 @@ for (const phrase of required) assert.ok(contents[0].includes(phrase), `update S
 assert.match(contents[0], /^---\n[\s\S]*^name:\s*ami-network-update\s*$/m)
 assert.match(contents[0], /^description:\s*.+$/m)
 assert.doesNotMatch(contents[0], /-----BEGIN (?:OPENSSH|RSA) PRIVATE KEY-----/)
-assert.doesNotMatch(contents[0], /code\.non-convex|GitLab API|ssh-keygen|git ls-remote/i)
 
 const archives = (await readdir(join(root, 'dist')))
   .filter(name => /^ami-dsh-ami-bundle-\d+\.\d+\.\d+\.tgz$/.test(name))
