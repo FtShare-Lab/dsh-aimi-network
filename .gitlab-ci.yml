@@ -24,7 +24,7 @@ publish_dsh_release:
     - corepack prepare pnpm@11.28.5 --activate
     - pnpm install --frozen-lockfile
   script:
-    - npm --prefix vendor/aamp/packages/sdks/nodejs install --ignore-scripts --no-audit --no-fund --prefer-offline
+    - npm --prefix vendor/aamp/packages/sdks/nodejs install --ignore-scripts --no-audit --no-fund --prefer-offline --registry=https://registry.npmmirror.com/
     - npm run pack:release
     - npm run typecheck
     - npm test
