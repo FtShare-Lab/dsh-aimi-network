@@ -1,0 +1,40 @@
+image: node:22-bookworm-slim
+
+stages:
+  - publish
+
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+  COREPACK_ENABLE_PROJECT_SPEC: '0'
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+
+publish_dsh_release:
+  stage: publish
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dsh-release"'
+  before_script:
+    - corepack enable
+    - corepack prepare pnpm@11.28.5 --activate
+    - pnpm install --frozen-lockfile
+  script:
+    - npm run typecheck
+    - npm test
+    - npm run pack:release
+    - npm run verify:release
+    - |
+      PACKAGE_NAME="$(node -p "require('./packages/dsh-ami-bundle/package.json').name")"
+      PACKAGE_VERSION="$(node -p "require('./packages/dsh-ami-bundle/package.json').version")"
+      if npm view "${PACKAGE_NAME}@${PACKAGE_VERSION}" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
+        echo "${PACKAGE_NAME}@${PACKAGE_VERSION} already exists on npm; increase the package version before publishing."
+        exit 1
+      fi
+    - |
+      cat > .npmrc <<EOF
+      registry=https://registry.npmjs.org/
+      //registry.npmjs.org/:_authToken=${NPM_TOKEN}
+      always-auth=true
+      EOF
+      cd packages/dsh-ami-bundle
+      npm publish --access public --registry=https://registry.npmjs.org/
+  after_script:
+    - rm -f .npmrc

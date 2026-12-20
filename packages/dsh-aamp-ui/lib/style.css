@@ -1564,6 +1564,45 @@
   display: flex;
 }
 
+.w_QmIa_setupOverlay {
+  z-index: 19;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 72%, transparent);
+  place-items: center;
+  padding: 20px;
+  display: grid;
+  position: fixed;
+  inset: 0;
+}
+
+.w_QmIa_setupDialog {
+  border: 1px solid var(--dsw-alias-divider-default);
+  background: var(--dsw-alias-bg-layer-1);
+  border-radius: 13px;
+  gap: 16px;
+  width: min(520px, 100%);
+  padding: 24px;
+  display: grid;
+  box-shadow: 0 18px 60px #00000038;
+}
+
+.w_QmIa_setupHeader {
+  align-items: flex-start;
+  gap: 12px;
+  display: flex;
+}
+
+.w_QmIa_setupText {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.w_QmIa_setupActions {
+  justify-content: flex-end;
+  gap: 8px;
+  display: flex;
+}
+
 @media (width <= 720px) {
   .w_QmIa_navigation {
     gap: 12px;

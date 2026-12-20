@@ -217,6 +217,11 @@
 .approvalDetails strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 600; }
 .approvalBody pre { max-height: 250px; margin: 4px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 1.6; }
 .approvalActions { display: flex; justify-content: flex-end; gap: 8px; }
+.setupOverlay { position: fixed; z-index: 19; inset: 0; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 72%, transparent); }
+.setupDialog { display: grid; width: min(520px, 100%); gap: 16px; padding: 24px; border: 1px solid var(--dsw-alias-divider-default); border-radius: 13px; background: var(--dsw-alias-bg-layer-1); box-shadow: 0 18px 60px color-mix(in srgb, #000 22%, transparent); }
+.setupHeader { display: flex; align-items: flex-start; gap: 12px; }
+.setupText { color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 1.65; }
+.setupActions { display: flex; justify-content: flex-end; gap: 8px; }
 
 @media (max-width: 720px) {
   .navigation { gap: 12px; padding-inline: 12px; }

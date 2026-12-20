@@ -158,6 +158,11 @@ window.__ModuleLoader__.load({
 			"settingsGrid": "w_QmIa_settingsGrid",
 			"settingsHeader": "w_QmIa_settingsHeader",
 			"settingsPanel": "w_QmIa_settingsPanel",
+			"setupActions": "w_QmIa_setupActions",
+			"setupDialog": "w_QmIa_setupDialog",
+			"setupHeader": "w_QmIa_setupHeader",
+			"setupOverlay": "w_QmIa_setupOverlay",
+			"setupText": "w_QmIa_setupText",
 			"statusItem": "w_QmIa_statusItem",
 			"statusItemActive": "w_QmIa_statusItemActive",
 			"subtle": "w_QmIa_subtle",
@@ -999,6 +1004,45 @@ window.__ModuleLoader__.load({
 								},
 								children: t("sendApprovalApprove")
 							})]
+						})
+					]
+				})
+			});
+		}
+		function SetupDialog({ t, onClose }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				className: AampBody_module_default.setupOverlay,
+				role: "presentation",
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: AampBody_module_default.setupDialog,
+					role: "dialog",
+					"aria-modal": "true",
+					"aria-labelledby": "ami-aamp-setup-title",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: AampBody_module_default.setupHeader,
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.brandMark,
+								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconChecklistOutlineRegular, { size: 20 })
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.pageTitle,
+								id: "ami-aamp-setup-title",
+								children: t("setupTitle")
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: AampBody_module_default.setupText,
+								children: t("setupDescription")
+							})] })]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: AampBody_module_default.setupText,
+							children: t("setupSteps")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: AampBody_module_default.setupActions,
+							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								onClick: onClose,
+								children: t("close")
+							})
 						})
 					]
 				})
@@ -2503,6 +2547,8 @@ window.__ModuleLoader__.load({
 			});
 			const [newTask, setNewTask] = (0, react.useState)();
 			const [showSettings, setShowSettings] = (0, react.useState)(false);
+			const [showSetupPrompt, setShowSetupPrompt] = (0, react.useState)(false);
+			const setupPromptShown = (0, react.useRef)(false);
 			const [error, setError] = (0, react.useState)();
 			const [workspaceSwitching, setWorkspaceSwitching] = (0, react.useState)(false);
 			const [scheduledTasks, setScheduledTasks] = (0, react.useState)([]);
@@ -2538,6 +2584,11 @@ window.__ModuleLoader__.load({
 					window.clearInterval(timer);
 				};
 			}, []);
+			(0, react.useEffect)(() => {
+				if (setupPromptShown.current || status === void 0 || status.email?.trim()) return;
+				setupPromptShown.current = true;
+				setShowSetupPrompt(true);
+			}, [status]);
 			const channels = (0, react.useMemo)(() => buildChannels(tasks, folder), [folder, tasks]);
 			const visibleChannels = (0, react.useMemo)(() => channels.filter((channel) => matchesFilter(channel, filter) && channelMatchesSearch(channel, folder, search[folder])), [
 				channels,
@@ -2715,6 +2766,7 @@ window.__ModuleLoader__.load({
 									title: t("settings"),
 									onClick: () => {
 										setShowSettings(true);
+										setShowSetupPrompt(false);
 										setShowScheduledTasks(false);
 									},
 									children: "⚙"
@@ -2951,6 +3003,12 @@ window.__ModuleLoader__.load({
 						request: pendingApproval,
 						onApprove: approvePending,
 						onReject: rejectPending
+					}),
+					showSetupPrompt && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SetupDialog, {
+						t,
+						onClose: () => {
+							setShowSetupPrompt(false);
+						}
 					})
 				]
 			});
@@ -3082,6 +3140,9 @@ window.__ModuleLoader__.load({
 			"loadFailed": "暂时无法加载 A2A 数据",
 			"required": "请填写完整信息",
 			"settings": "设置",
+			"setupTitle": "先配置艾米网络",
+			"setupDescription": "插件已经安装。请直接向 dsh Agent 发出配置指令。",
+			"setupSteps": "发送“安装并配置艾米网络”，Agent 会引导你完成模型检查、邮箱授权、工作区设置和联系人配置。",
 			"close": "关闭",
 			"email": "邮箱账号",
 			"emailPlaceholder": "<your-email>@example.test",
@@ -3312,6 +3373,9 @@ window.__ModuleLoader__.load({
 			"loadFailed": "A2A data is temporarily unavailable",
 			"required": "Complete the required fields",
 			"settings": "Settings",
+			"setupTitle": "Set up Aimi Network",
+			"setupDescription": "The plugin is installed. Ask the dsh Agent to configure it for you.",
+			"setupSteps": "Send “Install and configure Aimi Network”. The Agent will guide you through model checks, mailbox authorization, workspace setup, and contact permissions.",
 			"close": "Close",
 			"email": "Mailbox account",
 			"emailPlaceholder": "<your-email>@example.test",

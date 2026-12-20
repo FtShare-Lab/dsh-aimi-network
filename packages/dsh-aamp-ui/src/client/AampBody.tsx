@@ -514,6 +514,16 @@ function SendApprovalDialog({ t, request, onApprove, onReject }: { t: AampBodyPr
   </div>
 }
 
+function SetupDialog({ t, onClose }: { t: AampBodyProps['t']; onClose: () => void }): ReactNode {
+  return <div className={css.setupOverlay} role="presentation">
+    <section className={css.setupDialog} role="dialog" aria-modal="true" aria-labelledby="ami-aamp-setup-title">
+      <div className={css.setupHeader}><div className={css.brandMark}><IconChecklistOutlineRegular size={20} /></div><div><div className={css.pageTitle} id="ami-aamp-setup-title">{t('setupTitle')}</div><div className={css.setupText}>{t('setupDescription')}</div></div></div>
+      <div className={css.setupText}>{t('setupSteps')}</div>
+      <div className={css.setupActions}><Button onClick={onClose}>{t('close')}</Button></div>
+    </section>
+  </div>
+}
+
 interface AampSettingsView {
   email: string
   mailProvider: 'auto' | 'gmail' | 'qq' | 'wecom' | 'generic'
@@ -993,6 +1003,8 @@ export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
   const [search, setSearch] = useState<Record<MailboxFolder, string>>({ inbox: '', outbox: '' })
   const [newTask, setNewTask] = useState<Partial<NewTaskState>>()
   const [showSettings, setShowSettings] = useState(false)
+  const [showSetupPrompt, setShowSetupPrompt] = useState(false)
+  const setupPromptShown = useRef(false)
   const [error, setError] = useState<string>()
   const [workspaceSwitching, setWorkspaceSwitching] = useState(false)
   const [scheduledTasks, setScheduledTasks] = useState<ScheduledTaskView[]>([])
@@ -1027,6 +1039,11 @@ export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
     const timer = window.setInterval(() => { void loadPendingApprovals() }, 4000)
     return () => { window.clearInterval(timer) }
   }, [])
+  useEffect(() => {
+    if (setupPromptShown.current || status === undefined || status.email?.trim()) return
+    setupPromptShown.current = true
+    setShowSetupPrompt(true)
+  }, [status])
   const channels = useMemo(() => buildChannels(tasks, folder), [folder, tasks])
   const visibleChannels = useMemo(() => channels.filter(channel => matchesFilter(channel, filter) && channelMatchesSearch(channel, folder, search[folder])), [channels, filter, folder, search])
   useEffect(() => {
@@ -1100,7 +1117,7 @@ export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
   return <div className={css.root}>
     <header className={css.topbar}>
       <div className={css.brand}><div className={css.brandMark}><IconChecklistOutlineRegular size={20} /></div><div className={css.brandCopy}><div className={css.brandTitleRow}><div className={css.brandName}>{t('type.label')}</div>{status !== undefined && <select className={css.workspaceHeaderSelect} aria-label={t('workspace')} disabled={workspaceSwitching} value={status.workspacePath ?? ''} onChange={event => { void setDefaultWorkspace(event.target.value).catch(caught => { setError(caught instanceof Error ? caught.message : String(caught)) }) }}><option value="">{t('workspaceDefault')}</option>{workspaces.map(workspace => <option value={workspace.path} key={workspace.id}>{workspace.title}</option>)}</select>}</div>{status !== undefined && <div className={css.brandAddress}>{status.email}</div>}{status?.mailCapabilities ? <div className={css.brandGroup}>{t('mailCapabilities')}：{t('mailAuthentication')} {capabilityLabel(status.mailCapabilities.authentication, t)} · {t('mailSending')} {capabilityLabel(status.mailCapabilities.sending, t)} · {t('mailReceiving')} {capabilityLabel(status.mailCapabilities.receiving, t)} · {t('mailAamp')} {capabilityLabel(status.mailCapabilities.aamp, t)}</div> : null}</div></div>
-      <div className={css.topbarActions}>{status !== undefined && <span className={`${css.connection} ${css[`connection_${status.connectionState}`]}`}><span className={css.connectionDot} />{statusLabel(status.connectionState, t)}</span>}<button className={css.settingsButton} type="button" aria-label={t('settings')} title={t('settings')} onClick={() => { setShowSettings(true); setShowScheduledTasks(false) }}>⚙</button><div className={css.taskActions}><Button variant="primary" onClick={() => { setShowScheduledTasks(true); setShowSettings(false); setNewTask(undefined) }}>{t('scheduledTasks')}</Button><Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} onClick={() => { startNewTask(); setShowScheduledTasks(false) }}>{t('newTask')}</Button></div></div>
+      <div className={css.topbarActions}>{status !== undefined && <span className={`${css.connection} ${css[`connection_${status.connectionState}`]}`}><span className={css.connectionDot} />{statusLabel(status.connectionState, t)}</span>}<button className={css.settingsButton} type="button" aria-label={t('settings')} title={t('settings')} onClick={() => { setShowSettings(true); setShowSetupPrompt(false); setShowScheduledTasks(false) }}>⚙</button><div className={css.taskActions}><Button variant="primary" onClick={() => { setShowScheduledTasks(true); setShowSettings(false); setNewTask(undefined) }}>{t('scheduledTasks')}</Button><Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} onClick={() => { startNewTask(); setShowScheduledTasks(false) }}>{t('newTask')}</Button></div></div>
     </header>
     {error !== undefined && <div role="alert" className={css.notice}>{t('loadFailed')}: {error}</div>}
     {status?.lastError !== undefined && <div className={css.notice}>{status.lastError}</div>}
@@ -1124,5 +1141,6 @@ export function AampBody({ t, openSession }: AampBodyProps): ReactNode {
       </div>
     )}
     {pendingApproval !== undefined && <SendApprovalDialog t={t} request={pendingApproval} onApprove={approvePending} onReject={rejectPending} />}
+    {showSetupPrompt && <SetupDialog t={t} onClose={() => { setShowSetupPrompt(false) }} />}
   </div>
 }
