@@ -8,6 +8,13 @@ variables:
   COREPACK_ENABLE_PROJECT_SPEC: '0'
   NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
 
+cache:
+  key: "dsh-release-${CI_COMMIT_REF_SLUG}"
+  paths:
+    - .npm/
+    - vendor/aamp/packages/sdks/nodejs/node_modules/
+  policy: pull-push
+
 publish_dsh_release:
   stage: publish
   rules:
@@ -17,10 +24,10 @@ publish_dsh_release:
     - corepack prepare pnpm@11.28.5 --activate
     - pnpm install --frozen-lockfile
   script:
-    - npm run build:aamp
+    - npm --prefix vendor/aamp/packages/sdks/nodejs install --ignore-scripts --no-audit --no-fund --prefer-offline
+    - npm run pack:release
     - npm run typecheck
     - npm test
-    - npm run pack:release
     - npm run verify:release
     - |
       PACKAGE_NAME="$(node -p "require('./packages/dsh-ami-bundle/package.json').name")"
