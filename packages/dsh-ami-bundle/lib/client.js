@@ -6,7 +6,7 @@ if (typeof document !== 'undefined' && document.querySelector('style[data-ami-aa
   document.head.appendChild(style)
 }
 window.__ModuleLoader__.load({
-	id: "@ami/dsh-ami-bundle",
+	id: "@rockyft/dsh-ami-bundle",
 	factory: (require) => {
 		var module = { exports: {} };
 		var exports = module.exports;
@@ -3493,7 +3493,7 @@ window.__ModuleLoader__.load({
 			"delete": zh.delete
 		};
 		// src/client/index.ts
-		const ID = "@ami/dsh-ami-bundle";
+		const ID = "@rockyft/dsh-ami-bundle";
 		const KIND = "ami-aamp";
 		function definition(t) {
 			return {

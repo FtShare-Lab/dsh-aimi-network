@@ -1,6 +1,6 @@
 - insert:
     - id: ami-dsh-aamp-adapter
-      name: '@ami/dsh-ami-bundle'
+      name: '@rockyft/dsh-ami-bundle'
       config:
         passwordRef: AMI_MAIL_PASSWORD
         agentPreset: ami
@@ -49,7 +49,7 @@
               customSkillDirs:
                 - !!js |
                     (() => {
-                      const manifest = ctx.get('pluginPackages')?.packageOf('@ami/dsh-ami-bundle', ctx.baseUrl)?.manifestPath
+                      const manifest = ctx.get('pluginPackages')?.packageOf('@rockyft/dsh-ami-bundle', ctx.baseUrl)?.manifestPath
                       return manifest === undefined ? undefined : process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(manifest), 'skills')
                     })()
           - id: tool-skill

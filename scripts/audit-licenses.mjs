@@ -8,7 +8,7 @@ await collect(join(root, 'node_modules'))
 await collect(join(root, 'vendor', 'aamp'))
 
 const packages = [...manifests.values()]
-  .filter(item => item.name && !item.name.startsWith('@ami/') && !isLocalFixture(item))
+  .filter(item => item.name && !item.name.startsWith('@rockyft/') && !isLocalFixture(item))
   .sort((left, right) => `${left.name}@${left.version}`.localeCompare(`${right.name}@${right.version}`))
 const missingDirect = Object.keys({ ...(packageRoot.dependencies || {}), ...(packageRoot.devDependencies || {}) })
   .filter(name => name !== 'aamp-sdk' && !manifestFor(name)?.license)

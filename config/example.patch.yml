@@ -2,7 +2,7 @@
 # user's dsh profile; the 艾米网络 bundle only provides its own plugin settings.
 - insert:
     - id: ami-dsh-aamp-adapter
-      name: '@ami/dsh-ami-bundle'
+      name: '@rockyft/dsh-ami-bundle'
       config:
         email: ''
         mailProvider: auto

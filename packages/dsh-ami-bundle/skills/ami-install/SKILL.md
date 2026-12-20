@@ -46,10 +46,10 @@ dsh plugin --profile "$DSH_PROFILE" list
 使用 dsh 官方插件管理流程安装公开 npm 包。多实例环境必须指定目标实例的 profile：
 
 ```sh
-dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle
+dsh plugin --profile "$DSH_PROFILE" add @rockyft/dsh-ami-bundle
 ```
 
-前端安装时，在“插件”页面填入 `@ami/dsh-ami-bundle`，安装源选择 npm 官方源。
+前端安装时，在“插件”页面填入 `@rockyft/dsh-ami-bundle`，安装源选择 npm 官方源。
 
 安装完成后启用插件并重载 dsh，再开始下面的配置流程。插件未加载前，不要填写邮箱或修改艾米网络设置。
 
@@ -80,7 +80,7 @@ dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle
 更新艾米网络时，使用 dsh 插件管理器从 npm 获取新版本：
 
 ```sh
-dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle@latest
+dsh plugin --profile "$DSH_PROFILE" add @rockyft/dsh-ami-bundle@latest
 ```
 
 更新前先确认启动环境没有覆盖 `DSH_HOME`、`DSH_PROFILE` 或邮箱凭据引用。不要删除或重建原 profile，不要删除邮箱凭据、个人记忆、任务记录、session 或联系人列表。

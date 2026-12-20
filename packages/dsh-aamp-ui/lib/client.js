@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-	id: "@ami/dsh-aamp-ui",
+	id: "@rockyft/dsh-aamp-ui",
 	factory: (require) => {
 		var module = { exports: {} };
 		var exports = module.exports;
@@ -3486,7 +3486,7 @@ window.__ModuleLoader__.load({
 			"delete": zh.delete
 		};
 		// src/client/index.ts
-		const ID = "@ami/dsh-aamp-ui";
+		const ID = "@rockyft/dsh-aamp-ui";
 		const KIND = "ami-aamp";
 		function definition(t) {
 			return {

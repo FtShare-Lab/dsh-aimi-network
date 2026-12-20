@@ -97,7 +97,7 @@ if (typeof document !== 'undefined' && document.querySelector('style[data-ami-aa
 `
 const clientArtifact = clientStyleBootstrap + await readFile(resolve(uiDir, 'lib/client.js'), 'utf8')
   .then(source => source
-    .replaceAll('@ami/dsh-aamp-ui', '@ami/dsh-ami-bundle')
+    .replaceAll('@rockyft/dsh-aamp-ui', '@rockyft/dsh-ami-bundle')
     .replace(/\/\/\#region \\0dsh-css:[^\n]*/g, '//#region bundled-css')
     .replace(/\n\/\/\# sourceMappingURL=.*$/s, '\n'))
 await writeFile(resolve(bundleDir, 'lib/client.js'), clientArtifact)

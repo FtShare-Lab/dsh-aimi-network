@@ -13,7 +13,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap { amiAamp: import('./locales.ts').AmiAampKey }
 }
 
-const ID = '@ami/dsh-aamp-ui'
+const ID = '@rockyft/dsh-aamp-ui'
 const KIND = 'ami-aamp'
 
 function definition(t: TranslateNS<'amiAamp'>): SidebarRightTabDefinition {

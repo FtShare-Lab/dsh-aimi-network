@@ -29,13 +29,13 @@
 在 dsh 的插件安装页面填入 npm 包名：
 
 ```text
-@ami/dsh-ami-bundle
+@rockyft/dsh-ami-bundle
 ```
 
 命令行安装：
 
 ```sh
-dsh plugin --profile <profile> add @ami/dsh-ami-bundle
+dsh plugin --profile <profile> add @rockyft/dsh-ami-bundle
 ```
 
 安装插件后，向 dsh 发出安装指令，按引导授权自己的邮箱。艾米网络会根据邮箱服务完成收发配置，你不需要了解不同邮箱背后的连接细节。

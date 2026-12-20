@@ -1,5 +1,5 @@
 {
-  "name": "@ami/dsh-ami-mvp",
+  "name": "@rockyft/dsh-ami-mvp",
   "private": false,
   "type": "module",
   "scripts": {

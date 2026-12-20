@@ -29,10 +29,10 @@ dsh plugin --profile "$DSH_PROFILE" list
 使用 dsh 官方插件管理流程从 npm 安装。命令行安装时运行：
 
 ```sh
-dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle
+dsh plugin --profile "$DSH_PROFILE" add @rockyft/dsh-ami-bundle
 ```
 
-也可以打开 dsh 的“插件”页面，在安装源选择 npm 官方源，在包名框输入 `@ami/dsh-ami-bundle`，点击安装并启用。安装完成后重载 dsh。
+也可以打开 dsh 的“插件”页面，在安装源选择 npm 官方源，在包名框输入 `@rockyft/dsh-ami-bundle`，点击安装并启用。安装完成后重载 dsh。
 
 插件加载后，再向 dsh 发送下面的配置指令。配置流程会继续完成模型检查、邮箱授权、工作区设置和联系人权限，不需要用户手工编辑 profile 文件。
 
@@ -58,7 +58,7 @@ dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle
 使用原来的 `DSH_HOME`、profile、邮箱、工作区和凭据存储，运行：
 
 ```sh
-dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle@latest
+dsh plugin --profile "$DSH_PROFILE" add @rockyft/dsh-ami-bundle@latest
 ```
 
 更新前确认启动环境使用原来的 `DSH_HOME`、`DSH_PROFILE` 和邮箱凭据引用。不要删除或重建原 profile，不要删除邮箱凭据、个人记忆、任务记录、session 或联系人列表。

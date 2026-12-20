@@ -1,5 +1,5 @@
 {
-  "name": "@ami/dsh-aamp-adapter",
+  "name": "@rockyft/dsh-aamp-adapter",
   "version": "0.1.0",
   "private": false,
   "type": "module",

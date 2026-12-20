@@ -1,5 +1,5 @@
 {
-  "name": "@ami/dsh-ami-bundle",
+  "name": "@rockyft/dsh-ami-bundle",
   "version": "1.0.3",
   "description": "艾米网络 AAMP collaboration bundle for dsh",
   "type": "module",

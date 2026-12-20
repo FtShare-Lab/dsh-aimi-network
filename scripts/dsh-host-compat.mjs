@@ -49,7 +49,7 @@ function install(host, archive) {
     if (error.code !== 'EEXIST' || !readFileSync(target).equals(bytes)) throw error
   }
   execFileSync(dsh, ['plugin', '--profile', host.profile, 'add', target], { stdio: 'inherit' })
-  const installed = resolve(host.home, 'profiles', host.profile, 'node_modules/@ami/dsh-ami-bundle')
+  const installed = resolve(host.home, 'profiles', host.profile, 'node_modules/@rockyft/dsh-ami-bundle')
   for (const file of ['lib/index.js', 'lib/client.js']) {
     const bundled = execFileSync('tar', ['-xOf', target, 'package/' + file], { maxBuffer: 64 * 1024 * 1024 })
     if (!bundled.equals(readFileSync(resolve(installed, file)))) throw new Error('Installed file differs from release: ' + file)

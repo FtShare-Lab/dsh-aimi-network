@@ -23,7 +23,7 @@ try {
   await writeFile(legacyData, 'legacy-mail-data-placeholder')
   await writeFile(join(state, 'threads.json'), 'historical-session-state')
   await mkdir(previousPlugin, { recursive: true })
-  await writeFile(join(previousPlugin, 'package.json'), JSON.stringify({ name: '@ami/dsh-ami-bundle', version: '0.9.9' }))
+  await writeFile(join(previousPlugin, 'package.json'), JSON.stringify({ name: '@rockyft/dsh-ami-bundle', version: '0.9.9' }))
   await cp(previousPlugin, plugin, { recursive: true })
   const install = async () => {
     await rm(plugin, { recursive: true, force: true })
