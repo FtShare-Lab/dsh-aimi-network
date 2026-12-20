@@ -35,24 +35,23 @@ dsh plugin --profile "$DSH_PROFILE" list
 
 密码、授权码和 OAuth 令牌只能通过 dsh 凭据入口或本机安全凭据界面输入，不写入聊天、命令行、普通配置文件或 Git。
 
-## 首次安装
+## 安装插件
 
 ### 1. 确认 dsh 和工作区
 
 确认目标 profile 可以运行，并使用用户明确授权的工作区。不要新建或替换用户已有的 profile。
 
-### 2. 安装插件
+### 2. 从 npm 安装插件
 
-将 archive 换成已校验的发布包绝对路径。脚本读取目标 dsh 版本，通过 `dsh plugin --profile` 安装并核对文件。多实例环境用 `DSH_BIN` 指向目标 dsh 可执行文件。
+使用 dsh 官方插件管理流程安装公开 npm 包。多实例环境必须指定目标实例的 profile：
 
 ```sh
-archive=/absolute/path/to/ami-dsh-ami-bundle.tgz
-installer=$(mktemp -d)/install.mjs
-tar -xOf "$archive" package/skills/ami-install/dsh-host-compat.mjs > "$installer"
-node "$installer" "$archive"
+dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle
 ```
 
-不要用 npm、pnpm 或手工复制源码代替 dsh 插件安装。
+前端安装时，在“插件”页面填入 `@ami/dsh-ami-bundle`，安装源选择 npm 官方源。
+
+安装完成后启用插件并重载 dsh，再开始下面的配置流程。插件未加载前，不要填写邮箱或修改艾米网络设置。
 
 ### 3. 完成邮箱授权
 
@@ -78,9 +77,11 @@ node "$installer" "$archive"
 
 ## 更新
 
-如果用户只要求更新艾米网络，优先调用 `ami-network-update` Skill。它会通过 SSH 访问私有 GitLab、获取最新发布包并使用 dsh 标准流程安装。
+更新艾米网络时，使用 dsh 插件管理器从 npm 获取新版本：
 
-使用原来的 `DSH_HOME`、profile、工作区和凭据存储，用新包重复上面的安装命令。
+```sh
+dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle@latest
+```
 
 更新前先确认启动环境没有覆盖 `DSH_HOME`、`DSH_PROFILE` 或邮箱凭据引用。不要删除或重建原 profile，不要删除邮箱凭据、个人记忆、任务记录、session 或联系人列表。
 

@@ -115,4 +115,3 @@ await cp(resolve(root, 'packages/dsh-ami-preset/skills/git-collaboration'), reso
 await cp(resolve(root, 'packages/dsh-ami-preset/skills/daily-work-report'), resolve(bundleDir, 'skills/daily-work-report'), { recursive: true })
 await cp(resolve(root, 'packages/dsh-ami-preset/skills/ami-install'), resolve(bundleDir, 'skills/ami-install'), { recursive: true })
 await cp(resolve(root, 'scripts/dsh-host-compat.mjs'), resolve(bundleDir, 'skills/ami-install/dsh-host-compat.mjs'))
-await cp(resolve(root, 'packages/dsh-ami-preset/skills/ami-network-update'), resolve(bundleDir, 'skills/ami-network-update'), { recursive: true })

@@ -1017,6 +1017,7 @@ window.__ModuleLoader__.load({
 			const [approvalMode, setApprovalMode] = (0, react.useState)("none");
 			const [initiativeLevel, setInitiativeLevel] = (0, react.useState)(2);
 			const [inboundPermissionMode, setInboundPermissionMode] = (0, react.useState)("workspace");
+			const [defaultReply, setDefaultReply] = (0, react.useState)("");
 			const [mailProvider, setMailProvider] = (0, react.useState)("auto");
 			const [mailReceiveProtocol, setMailReceiveProtocol] = (0, react.useState)("auto");
 			const [password, setPassword] = (0, react.useState)("");
@@ -1041,6 +1042,7 @@ window.__ModuleLoader__.load({
 					setApprovalMode(next.sendApprovalMode);
 					setInitiativeLevel(next.agentInitiativeLevel);
 					setInboundPermissionMode(next.inboundPermissionMode);
+					setDefaultReply(next.defaultReply ?? "");
 					setMailProvider(next.mailProvider);
 					setMailReceiveProtocol(next.mailReceiveProtocol);
 					setWorkspacePath(next.workspacePath);
@@ -1057,7 +1059,7 @@ window.__ModuleLoader__.load({
 					active = false;
 				};
 			}, []);
-			const persist = async (validate, approvalModeOverride = approvalMode, inboundPermissionModeOverride = inboundPermissionMode, initiativeLevelOverride = initiativeLevel) => {
+			const persist = async (validate, approvalModeOverride = approvalMode, inboundPermissionModeOverride = inboundPermissionMode, initiativeLevelOverride = initiativeLevel, defaultReplyOverride = defaultReply) => {
 				const result = await api("/api/ami/aamp/settings", {
 					method: "PUT",
 					body: JSON.stringify({
@@ -1076,6 +1078,7 @@ window.__ModuleLoader__.load({
 						sendApprovalMode: approvalModeOverride,
 						agentInitiativeLevel: initiativeLevelOverride,
 						inboundPermissionMode: inboundPermissionModeOverride,
+						defaultReply: defaultReplyOverride,
 						...validate ? { validate: true } : {}
 					})
 				});
@@ -1238,6 +1241,17 @@ window.__ModuleLoader__.load({
 											changeInitiativeLevel(Number(event.target.value));
 										}
 									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: initiativeLevel })]
+								})]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+								className: AampBody_module_default.label,
+								children: [t("defaultReply"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
+									className: AampBody_module_default.textarea,
+									value: defaultReply,
+									placeholder: t("defaultReplyPlaceholder"),
+									onChange: (event) => {
+										setDefaultReply(event.target.value);
+									}
 								})]
 							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
@@ -3025,6 +3039,8 @@ window.__ModuleLoader__.load({
 			"sendApprovalNone": "全部同意",
 			"sendApprovalAll": "需审批",
 			"agentInitiative": "Agent 主动性（1-3）",
+			"defaultReply": "仅收件默认回复",
+			"defaultReplyPlaceholder": "留空表示不自动回复。仅收件邮件会保存到收件箱，不会触发 Agent。",
 			"sendApprovalTitle": "邮件发送审批",
 			"sendApprovalExpires": "有效期至",
 			"sendApprovalFrom": "发件人",
@@ -3253,6 +3269,8 @@ window.__ModuleLoader__.load({
 			"sendApprovalNone": "全部同意",
 			"sendApprovalAll": "需审批",
 			"agentInitiative": "Agent initiative (1-3)",
+			"defaultReply": "Default reply for receive-only mail",
+			"defaultReplyPlaceholder": "Leave empty to disable automatic replies.",
 			"sendApprovalTitle": "邮件发送审批",
 			"sendApprovalExpires": "有效期至",
 			"sendApprovalFrom": "发件人",

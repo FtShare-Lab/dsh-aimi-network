@@ -52,7 +52,6 @@ import type {
   SendReplyResult,
   SendApprovalMode,
   InboundPermissionMode,
-  InboundContactPolicy,
   MailAuthMode,
   MailReceiveProtocol,
 } from './types.ts'
@@ -324,10 +323,9 @@ export const Config = z.object({
     z.const('workspace'),
     z.const('approval'),
   ]).default('workspace').volatile(),
-  inboundContactPolicy: z.union([
-    z.const('contacts'),
-    z.const('welcome'),
-  ]).default('contacts').volatile(),
+  // Keep the legacy profile key loadable. It is not exposed or consulted.
+  inboundContactPolicy: z.string().default('contacts').volatile(),
+  defaultReply: z.string().default('').volatile(),
   permissionPreset: z.string().default('workspace-write').volatile(),
 })
 
@@ -438,8 +436,6 @@ function taskMessage(task: TaskDispatch, attachments?: readonly AttachmentRecord
     attachmentSummary(attachments),
   ].join('\n')
 }
-
-export const WELCOME_REPLY_TEXT = '邮件链路已打通，欢迎使用艾米网络。'
 
 function resultMessage(result: TaskResult, attachments?: readonly AttachmentRecord[]): string {
   const suffix = attachmentSummary(attachments)
@@ -641,7 +637,7 @@ interface AampSettingsUpdateInput {
   workspacePath?: string
   sendApprovalMode?: SendApprovalMode
   inboundPermissionMode?: InboundPermissionMode
-  inboundContactPolicy?: InboundContactPolicy
+  defaultReply?: string
   agentInitiativeLevel?: import('./types.ts').AgentInitiativeLevel
   validate?: boolean
 }
@@ -652,7 +648,7 @@ const LIVE_ONLY_CONFIG_KEYS = new Set([
   'sendApprovalMode',
   'agentInitiativeLevel',
   'inboundPermissionMode',
-  'inboundContactPolicy',
+  'defaultReply',
   'workspacePath',
 ])
 
@@ -1619,7 +1615,7 @@ export default class DshAampAdapter extends Service {
       sendApprovalMode: this.sendApprovalMode(),
       agentInitiativeLevel: this.agentInitiativeLevel(),
       inboundPermissionMode: readConfig(this.config.inboundPermissionMode) ?? 'workspace',
-      inboundContactPolicy: readConfig(this.config.inboundContactPolicy) ?? 'contacts',
+      defaultReply: readConfig(this.config.defaultReply) ?? '',
       passwordConfigured,
       passwordWritable,
       oauthAuthorized,
@@ -1677,7 +1673,7 @@ export default class DshAampAdapter extends Service {
       sendApprovalMode: input.sendApprovalMode ?? this.sendApprovalMode(),
       agentInitiativeLevel: input.agentInitiativeLevel ?? this.agentInitiativeLevel(),
       inboundPermissionMode: input.inboundPermissionMode ?? readConfig(this.config.inboundPermissionMode),
-      inboundContactPolicy: input.inboundContactPolicy ?? readConfig(this.config.inboundContactPolicy),
+      defaultReply: input.defaultReply ?? readConfig(this.config.defaultReply) ?? '',
     }
     const currentConfig = this.runtimeConfigSnapshot()
     const effectiveChanges = Object.fromEntries(
@@ -1749,7 +1745,7 @@ export default class DshAampAdapter extends Service {
       ...(this.directoryDetail ? { directoryDetail: this.directoryDetail } : {}),
       workspacePath: this.defaultWorkspacePathSync(),
       agentPreset: this.config.agentPreset,
-      inboundContactPolicy: readConfig(this.config.inboundContactPolicy) ?? 'contacts',
+      defaultReply: readConfig(this.config.defaultReply) ?? '',
       sendApprovalMode: this.sendApprovalMode(),
       agentInitiativeLevel: this.agentInitiativeLevel(),
       mailCapabilities: {
@@ -4178,10 +4174,6 @@ export default class DshAampAdapter extends Service {
       this.ctx.logger.warn(`aamp: ignored task ${task.taskId} addressed to ${task.to}; current mailbox is ${email ?? 'unconfigured'}`)
       return
     }
-    if (readConfig(this.config.inboundContactPolicy) === 'welcome') {
-      await this.handleWelcomeDispatch(task)
-      return
-    }
     // A receive-only contact remains visible in the local mailbox, but its
     // task must never create a session, receive an ACK, call the model, or
     // enter the execution path.
@@ -4259,71 +4251,6 @@ export default class DshAampAdapter extends Service {
     })
   }
 
-  private async handleWelcomeDispatch(task: TaskDispatch): Promise<void> {
-    const email = this.requireConfiguredEmail().toLowerCase()
-    const inboundKey = this.deliveryKey(task.messageId, 'inbox')
-    const existing = this.deliveries().get(inboundKey) as DeliveryRecord | undefined
-    if (existing?.status === 'delivered') return
-    const timestamp = eventTimestamp(task)
-    const received = {
-      ownerEmail: email,
-      messageId: task.messageId,
-      taskId: task.taskId,
-      intent: task.intent,
-      mailbox: 'inbox' as const,
-      status: 'received' as const,
-      title: task.title || task.subject,
-      bodyText: task.bodyText,
-      blockedReason: '实例处于外部欢迎模式，未执行任务。',
-      ...(task.attachments?.length ? {
-        attachments: task.attachments.map(attachment => ({
-          filename: attachment.filename,
-          contentType: attachment.contentType,
-          size: attachment.size,
-          ...(attachment.blobId ? { blobId: attachment.blobId } : {}),
-        })),
-      } : {}),
-      from: task.from,
-      to: task.to,
-      receivedAt: timestamp,
-      updatedAt: now(),
-    } satisfies DeliveryRecord
-    await this.deliveries().put(inboundKey, received)
-    try {
-      await this.requireClient().sendResult({
-        to: task.from,
-        taskId: task.taskId,
-        status: 'completed',
-        output: WELCOME_REPLY_TEXT,
-        rawBodyText: WELCOME_REPLY_TEXT,
-        inReplyTo: task.messageId,
-      })
-      const repliedAt = now()
-      await this.deliveries().put(`welcome:${task.messageId}`, {
-        ownerEmail: email,
-        messageId: `welcome:${task.messageId}`,
-        taskId: task.taskId,
-        intent: 'task.result',
-        mailbox: 'outbox',
-        status: 'delivered',
-        resultStatus: 'completed',
-        output: WELCOME_REPLY_TEXT,
-        from: email,
-        to: task.from,
-        receivedAt: repliedAt,
-        updatedAt: repliedAt,
-      })
-      await this.deliveries().update(inboundKey, current => {
-        const { error: _error, ...withoutError } = current
-        return { ...withoutError, status: 'delivered', updatedAt: repliedAt }
-      })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      await this.deliveries().update(inboundKey, current => ({ ...current, status: 'failed', error: message, updatedAt: now() }))
-      throw error
-    }
-  }
-
   private async recordReceiveOnlyDispatch(task: TaskDispatch): Promise<void> {
     const inboundKey = this.deliveryKey(task.messageId, 'inbox')
     if (this.deliveries().get(inboundKey) !== undefined) return
@@ -4345,6 +4272,36 @@ export default class DshAampAdapter extends Service {
       receivedAt: timestamp,
       updatedAt: now(),
     })
+    const output = readConfig(this.config.defaultReply)?.trim()
+    if (!output || this.deliveries().get(`default-reply:${task.messageId}`) !== undefined) return
+    const email = this.requireConfiguredEmail().toLowerCase()
+    try {
+      await this.requireClient().sendResult({
+        to: task.from,
+        taskId: task.taskId,
+        status: 'completed',
+        output,
+        rawBodyText: output,
+        inReplyTo: task.messageId,
+      })
+      const repliedAt = now()
+      await this.deliveries().put(`default-reply:${task.messageId}`, {
+        ownerEmail: email,
+        messageId: `default-reply:${task.messageId}`,
+        taskId: task.taskId,
+        intent: 'task.result',
+        mailbox: 'outbox',
+        status: 'delivered',
+        resultStatus: 'completed',
+        output,
+        from: email,
+        to: task.from,
+        receivedAt: repliedAt,
+        updatedAt: repliedAt,
+      })
+    } catch (error) {
+      this.ctx.logger.warn(`aamp: default reply failed for ${task.messageId}: ${String(error)}`)
+    }
   }
 
   private runInbound(key: string, operation: () => Promise<void>, propagateErrors = false): Promise<void> {
@@ -5619,7 +5576,7 @@ export default class DshAampAdapter extends Service {
               ...(body.sendApprovalMode === 'none' || body.sendApprovalMode === 'all' ? { sendApprovalMode: body.sendApprovalMode } : {}),
               ...(body.agentInitiativeLevel === 1 || body.agentInitiativeLevel === 2 || body.agentInitiativeLevel === 3 ? { agentInitiativeLevel: body.agentInitiativeLevel } : {}),
               ...(body.inboundPermissionMode === 'full' || body.inboundPermissionMode === 'workspace' || body.inboundPermissionMode === 'approval' ? { inboundPermissionMode: body.inboundPermissionMode } : {}),
-              ...(body.inboundContactPolicy === 'contacts' || body.inboundContactPolicy === 'welcome' ? { inboundContactPolicy: body.inboundContactPolicy } : {}),
+              ...(typeof body.defaultReply === 'string' ? { defaultReply: body.defaultReply } : {}),
               ...(body.validate === true ? { validate: true } : {}),
             }))
             return

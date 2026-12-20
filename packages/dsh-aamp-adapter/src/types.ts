@@ -44,7 +44,9 @@ export interface AdapterConfig {
   sharedMemoryPasswordRef: Volatile<string>
   permissionPreset: Volatile<string>
   inboundPermissionMode: Volatile<InboundPermissionMode>
-  inboundContactPolicy: Volatile<InboundContactPolicy>
+  /** Kept only so profiles written by older releases remain loadable. */
+  inboundContactPolicy?: Volatile<string>
+  defaultReply: Volatile<string>
   sendApprovalMode: Volatile<SendApprovalMode>
   agentInitiativeLevel: Volatile<AgentInitiativeLevel>
 }
@@ -58,8 +60,6 @@ export type AgentInitiativeLevel = 1 | 2 | 3
 export type OutboundOrigin = 'user' | 'agent' | 'required' | 'scheduled'
 
 export type InboundPermissionMode = 'full' | 'workspace' | 'approval'
-export type InboundContactPolicy = 'contacts' | 'welcome'
-
 export interface SendTaskInput {
   to?: string
   recipients?: string[]
@@ -184,7 +184,7 @@ export interface AampStatusView {
   sharedMemoryDashboardUrl?: string
   sharedMemoryError?: string
   sharedMemoryPending?: number
-  inboundContactPolicy?: InboundContactPolicy
+  defaultReply?: string
   sendApprovalMode?: SendApprovalMode
   agentInitiativeLevel?: AgentInitiativeLevel
   allowedSenders?: string[]

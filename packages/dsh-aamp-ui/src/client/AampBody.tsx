@@ -76,6 +76,7 @@ interface AampStatusView {
     aamp: boolean
   }
   sendApprovalMode?: 'none' | 'all'
+  defaultReply?: string
 }
 
 interface TaskResponse { tasks: AampTaskView[] }
@@ -529,6 +530,7 @@ interface AampSettingsView {
   sendApprovalMode: 'none' | 'all'
   agentInitiativeLevel: 1 | 2 | 3
   inboundPermissionMode: 'full' | 'workspace' | 'approval'
+  defaultReply: string
   passwordConfigured: boolean
   passwordWritable: boolean
   oauthAuthorized: boolean
@@ -540,6 +542,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
   const [approvalMode, setApprovalMode] = useState<AampSettingsView['sendApprovalMode']>('none')
   const [initiativeLevel, setInitiativeLevel] = useState<AampSettingsView['agentInitiativeLevel']>(2)
   const [inboundPermissionMode, setInboundPermissionMode] = useState<AampSettingsView['inboundPermissionMode']>('workspace')
+  const [defaultReply, setDefaultReply] = useState('')
   const [mailProvider, setMailProvider] = useState<AampSettingsView['mailProvider']>('auto')
   const [mailReceiveProtocol, setMailReceiveProtocol] = useState<AampSettingsView['mailReceiveProtocol']>('auto')
   const [password, setPassword] = useState('')
@@ -564,6 +567,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
       setApprovalMode(next.sendApprovalMode)
       setInitiativeLevel(next.agentInitiativeLevel)
       setInboundPermissionMode(next.inboundPermissionMode)
+      setDefaultReply(next.defaultReply ?? '')
       setMailProvider(next.mailProvider)
       setMailReceiveProtocol(next.mailReceiveProtocol)
       setWorkspacePath(next.workspacePath)
@@ -576,7 +580,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
     }).catch(caught => { if (active) setError(caught instanceof Error ? caught.message : String(caught)) })
     return () => { active = false }
   }, [])
-  const persist = async (validate: boolean, approvalModeOverride = approvalMode, inboundPermissionModeOverride = inboundPermissionMode, initiativeLevelOverride = initiativeLevel): Promise<AampSettingsView> => {
+  const persist = async (validate: boolean, approvalModeOverride = approvalMode, inboundPermissionModeOverride = inboundPermissionMode, initiativeLevelOverride = initiativeLevel, defaultReplyOverride = defaultReply): Promise<AampSettingsView> => {
     const result = await api<AampSettingsView>('/api/ami/aamp/settings', {
       method: 'PUT',
       body: JSON.stringify({
@@ -595,6 +599,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
         sendApprovalMode: approvalModeOverride,
         agentInitiativeLevel: initiativeLevelOverride,
         inboundPermissionMode: inboundPermissionModeOverride,
+        defaultReply: defaultReplyOverride,
         ...(validate ? { validate: true } : {}),
       }),
     })
@@ -676,6 +681,7 @@ function SettingsPanel({ t, onClose, onSaved }: { t: AampBodyProps['t']; onClose
       <label className={css.label}>{t('inboundPermissionMode')}<select className={css.input} value={inboundPermissionMode} onChange={event => { void changeInboundPermissionMode(event.target.value as AampSettingsView['inboundPermissionMode']) }}><option value="full">{t('inboundPermissionFull')}</option><option value="workspace">{t('inboundPermissionWorkspace')}</option><option value="approval">{t('inboundPermissionApproval')}</option></select></label>
       <label className={css.label}>{t('sendApprovalMode')}<select className={css.input} value={approvalMode} onChange={event => { void changeApprovalMode(event.target.value as 'none' | 'all') }}><option value="none">{t('sendApprovalNone')}</option><option value="all">{t('sendApprovalAll')}</option></select></label>
       <label className={css.label}>{t('agentInitiative')}<span className={css.rangeRow}><input className={css.input} type="range" min="1" max="3" step="1" value={initiativeLevel} onChange={event => { void changeInitiativeLevel(Number(event.target.value) as AampSettingsView['agentInitiativeLevel']) }} /><strong>{initiativeLevel}</strong></span></label>
+      <label className={css.label}>{t('defaultReply')}<textarea className={css.textarea} value={defaultReply} placeholder={t('defaultReplyPlaceholder')} onChange={event => { setDefaultReply(event.target.value) }} /></label>
       <label className={css.label}>{t('email')}<input className={css.input} value={email} onChange={event => { setEmail(event.target.value) }} /></label>
       <label className={css.label}>{t('mailProvider')}<select className={css.input} value={mailProvider} onChange={event => { setMailProvider(event.target.value as typeof mailProvider) }}><option value="auto">{t('mailProviderAuto')}</option><option value="gmail">{t('mailProviderGmail')}</option><option value="qq">{t('mailProviderQq')}</option><option value="wecom">{t('mailProviderWecom')}</option><option value="generic">{t('mailProviderGeneric')}</option></select></label>
       <label className={css.label}>{t('mailReceiveProtocol')}<select className={css.input} value={mailReceiveProtocol} onChange={event => { setMailReceiveProtocol(event.target.value as typeof mailReceiveProtocol) }}><option value="auto">{t('mailReceiveAuto')}</option><option value="jmap">{t('mailReceiveJmap')}</option><option value="imap">{t('mailReceiveImap')}</option></select></label>

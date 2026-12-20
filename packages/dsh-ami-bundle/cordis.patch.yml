@@ -7,7 +7,6 @@
         groupPolicy: off
         permissionPreset: workspace-write
         inboundPermissionMode: workspace
-        inboundContactPolicy: contacts
     - id: preset-ami
       name: '@deepseek-ai/dsh-agent-preset'
       config:

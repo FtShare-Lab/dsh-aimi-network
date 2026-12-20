@@ -7,7 +7,7 @@ description: Use when an A2A task requires changing or reviewing a Git repositor
 
 在处理需要修改 Git 仓库的协作任务前，先确认当前工作区、仓库根目录和当前分支。一个工作区只使用一套 Git，不在同一任务中混用嵌套仓库或其他工作区。
 
-如果仓库包含 `dev-docs/git-development-and-collaboration.md`，先读取该文档；它是开发者、用户 Agent 和维护者 dsh 共同遵循的主规范。本文是其中的执行摘要，发生冲突时以仓库中的开发协作文档为准。
+如果仓库包含 `docs/contributing.md`，先读取该文档；它是开发者、用户 Agent 和维护者 dsh 共同遵循的主规范。本文是其中的执行摘要，发生冲突时以仓库中的开发协作文档为准。
 
 ## 任务分支
 

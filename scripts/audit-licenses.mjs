@@ -22,7 +22,7 @@ const report = {
   packages: packages.map(item => ({ name: item.name, version: item.version, license: licenseOf(item) })),
   missingLicense: packages.filter(item => !licenseOf(item)).map(item => ({ name: item.name, version: item.version })),
 }
-const output = resolve(process.env.LICENSE_REPORT || join(root, '..', 'dev-docs', 'third-party-license-report.json'))
+const output = resolve(process.env.LICENSE_REPORT || join(root, 'docs', 'third-party-license-report.json'))
 await mkdir(dirname(output), { recursive: true })
 await writeFile(output, JSON.stringify(report, null, 2) + '\n')
 const sbom = {

@@ -91564,7 +91564,8 @@ const Config = z.object({
 		z.const("workspace"),
 		z.const("approval")
 	]).default("workspace").volatile(),
-	inboundContactPolicy: z.union([z.const("contacts"), z.const("welcome")]).default("contacts").volatile(),
+	inboundContactPolicy: z.string().default("contacts").volatile(),
+	defaultReply: z.string().default("").volatile(),
 	permissionPreset: z.string().default("workspace-write").volatile()
 });
 function now() {
@@ -91647,7 +91648,6 @@ function taskMessage(task, attachments, groupContextText) {
 		attachmentSummary(attachments)
 	].join("\n");
 }
-const WELCOME_REPLY_TEXT = "邮件链路已打通，欢迎使用艾米网络。";
 function resultMessage(result, attachments) {
 	const suffix = attachmentSummary(attachments);
 	if (result.status === "rejected") return `来自 ${result.from} 的任务结果（已拒绝）\n\n${result.errorMsg || result.output || "未提供原因"}${suffix}`;
@@ -91731,7 +91731,7 @@ const LIVE_ONLY_CONFIG_KEYS = /* @__PURE__ */ new Set([
 	"sendApprovalMode",
 	"agentInitiativeLevel",
 	"inboundPermissionMode",
-	"inboundContactPolicy",
+	"defaultReply",
 	"workspacePath"
 ]);
 function volatileConfigRequiresActivation(paths) {
@@ -92569,7 +92569,7 @@ var DshAampAdapter = class extends Service {
 			sendApprovalMode: this.sendApprovalMode(),
 			agentInitiativeLevel: this.agentInitiativeLevel(),
 			inboundPermissionMode: readConfig(this.config.inboundPermissionMode) ?? "workspace",
-			inboundContactPolicy: readConfig(this.config.inboundContactPolicy) ?? "contacts",
+			defaultReply: readConfig(this.config.defaultReply) ?? "",
 			passwordConfigured,
 			passwordWritable,
 			oauthAuthorized
@@ -92624,7 +92624,7 @@ var DshAampAdapter = class extends Service {
 			sendApprovalMode: input.sendApprovalMode ?? this.sendApprovalMode(),
 			agentInitiativeLevel: input.agentInitiativeLevel ?? this.agentInitiativeLevel(),
 			inboundPermissionMode: input.inboundPermissionMode ?? readConfig(this.config.inboundPermissionMode),
-			inboundContactPolicy: input.inboundContactPolicy ?? readConfig(this.config.inboundContactPolicy)
+			defaultReply: input.defaultReply ?? readConfig(this.config.defaultReply) ?? ""
 		};
 		const currentConfig = this.runtimeConfigSnapshot();
 		const effectiveChanges = Object.fromEntries(Object.entries(configChanges).filter(([key, value]) => !Object.is(currentConfig[key], value)));
@@ -92695,7 +92695,7 @@ var DshAampAdapter = class extends Service {
 			...this.directoryDetail ? { directoryDetail: this.directoryDetail } : {},
 			workspacePath: this.defaultWorkspacePathSync(),
 			agentPreset: this.config.agentPreset,
-			inboundContactPolicy: readConfig(this.config.inboundContactPolicy) ?? "contacts",
+			defaultReply: readConfig(this.config.defaultReply) ?? "",
 			sendApprovalMode: this.sendApprovalMode(),
 			agentInitiativeLevel: this.agentInitiativeLevel(),
 			mailCapabilities: {
@@ -94986,10 +94986,6 @@ var DshAampAdapter = class extends Service {
 			this.ctx.logger.warn(`aamp: ignored task ${task.taskId} addressed to ${task.to}; current mailbox is ${email ?? "unconfigured"}`);
 			return;
 		}
-		if (readConfig(this.config.inboundContactPolicy) === "welcome") {
-			await this.handleWelcomeDispatch(task);
-			return;
-		}
 		if (this.hasDeliveredInboundDispatch(task.taskId)) return;
 		if (this.contactPermission(task.from, task) !== "execute") {
 			await this.recordReceiveOnlyDispatch(task);
@@ -95064,76 +95060,6 @@ var DshAampAdapter = class extends Service {
 			updatedAt: now()
 		});
 	}
-	async handleWelcomeDispatch(task) {
-		const email = this.requireConfiguredEmail().toLowerCase();
-		const inboundKey = this.deliveryKey(task.messageId, "inbox");
-		if (this.deliveries().get(inboundKey)?.status === "delivered") return;
-		const timestamp = eventTimestamp(task);
-		const received = {
-			ownerEmail: email,
-			messageId: task.messageId,
-			taskId: task.taskId,
-			intent: task.intent,
-			mailbox: "inbox",
-			status: "received",
-			title: task.title || task.subject,
-			bodyText: task.bodyText,
-			blockedReason: "实例处于外部欢迎模式，未执行任务。",
-			...task.attachments?.length ? { attachments: task.attachments.map((attachment) => ({
-				filename: attachment.filename,
-				contentType: attachment.contentType,
-				size: attachment.size,
-				...attachment.blobId ? { blobId: attachment.blobId } : {}
-			})) } : {},
-			from: task.from,
-			to: task.to,
-			receivedAt: timestamp,
-			updatedAt: now()
-		};
-		await this.deliveries().put(inboundKey, received);
-		try {
-			await this.requireClient().sendResult({
-				to: task.from,
-				taskId: task.taskId,
-				status: "completed",
-				output: WELCOME_REPLY_TEXT,
-				rawBodyText: WELCOME_REPLY_TEXT,
-				inReplyTo: task.messageId
-			});
-			const repliedAt = now();
-			await this.deliveries().put(`welcome:${task.messageId}`, {
-				ownerEmail: email,
-				messageId: `welcome:${task.messageId}`,
-				taskId: task.taskId,
-				intent: "task.result",
-				mailbox: "outbox",
-				status: "delivered",
-				resultStatus: "completed",
-				output: WELCOME_REPLY_TEXT,
-				from: email,
-				to: task.from,
-				receivedAt: repliedAt,
-				updatedAt: repliedAt
-			});
-			await this.deliveries().update(inboundKey, (current) => {
-				const { error: _error, ...withoutError } = current;
-				return {
-					...withoutError,
-					status: "delivered",
-					updatedAt: repliedAt
-				};
-			});
-		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			await this.deliveries().update(inboundKey, (current) => ({
-				...current,
-				status: "failed",
-				error: message,
-				updatedAt: now()
-			}));
-			throw error;
-		}
-	}
 	async recordReceiveOnlyDispatch(task) {
 		const inboundKey = this.deliveryKey(task.messageId, "inbox");
 		if (this.deliveries().get(inboundKey) !== void 0) return;
@@ -95155,6 +95081,36 @@ var DshAampAdapter = class extends Service {
 			receivedAt: timestamp,
 			updatedAt: now()
 		});
+		const output = readConfig(this.config.defaultReply)?.trim();
+		if (!output || this.deliveries().get(`default-reply:${task.messageId}`) !== void 0) return;
+		const email = this.requireConfiguredEmail().toLowerCase();
+		try {
+			await this.requireClient().sendResult({
+				to: task.from,
+				taskId: task.taskId,
+				status: "completed",
+				output,
+				rawBodyText: output,
+				inReplyTo: task.messageId
+			});
+			const repliedAt = now();
+			await this.deliveries().put(`default-reply:${task.messageId}`, {
+				ownerEmail: email,
+				messageId: `default-reply:${task.messageId}`,
+				taskId: task.taskId,
+				intent: "task.result",
+				mailbox: "outbox",
+				status: "delivered",
+				resultStatus: "completed",
+				output,
+				from: email,
+				to: task.from,
+				receivedAt: repliedAt,
+				updatedAt: repliedAt
+			});
+		} catch (error) {
+			this.ctx.logger.warn(`aamp: default reply failed for ${task.messageId}: ${String(error)}`);
+		}
 	}
 	runInbound(key, operation, propagateErrors = false) {
 		const active = this.activeInbound.get(key);
@@ -96511,7 +96467,7 @@ var DshAampAdapter = class extends Service {
 							...body.sendApprovalMode === "none" || body.sendApprovalMode === "all" ? { sendApprovalMode: body.sendApprovalMode } : {},
 							...body.agentInitiativeLevel === 1 || body.agentInitiativeLevel === 2 || body.agentInitiativeLevel === 3 ? { agentInitiativeLevel: body.agentInitiativeLevel } : {},
 							...body.inboundPermissionMode === "full" || body.inboundPermissionMode === "workspace" || body.inboundPermissionMode === "approval" ? { inboundPermissionMode: body.inboundPermissionMode } : {},
-							...body.inboundContactPolicy === "contacts" || body.inboundContactPolicy === "welcome" ? { inboundContactPolicy: body.inboundContactPolicy } : {},
+							...typeof body.defaultReply === "string" ? { defaultReply: body.defaultReply } : {},
 							...body.validate === true ? { validate: true } : {}
 						}));
 						return;

@@ -17,7 +17,6 @@
     "start:aamp-stats": "node scripts/aamp-stats.mjs serve",
     "reset:permissions-admin": "node scripts/reset-permissions-admin.mjs aimi",
     "pack:release": "node scripts/pack-release.mjs",
-    "verify:update-skill": "node scripts/verify-update-skill.mjs",
     "verify:release": "node scripts/verify-release.mjs",
     "verify:lifecycle": "node scripts/verify-profile-lifecycle.mjs",
     "audit:licenses": "node scripts/audit-licenses.mjs",

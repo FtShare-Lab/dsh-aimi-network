@@ -17,6 +17,9 @@
     "cordis.patch.yml"
   ],
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.0",
     "@deepseek-ai/dsh-brand": ">=0.0.1-rc.1",

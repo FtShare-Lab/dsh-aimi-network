@@ -40,14 +40,8 @@ const required = [
   'package/skills/daily-work-report/SKILL.md',
   'package/skills/ami-install/SKILL.md',
   'package/skills/ami-install/dsh-host-compat.mjs',
-  'package/skills/ami-network-update/SKILL.md',
 ]
 for (const file of required) if (!list.split('\n').includes(file)) throw new Error(`Release is missing ${file}`)
-
-const updateSkill = execFileSync('tar', ['-xOf', archive, 'package/skills/ami-network-update/SKILL.md'], tarOptions)
-if (!/^---\n[\s\S]*^name:\s*ami-network-update\s*$/m.test(updateSkill) || !/^description:\s*.+$/m.test(updateSkill)) {
-  throw new Error('Release update Skill does not contain valid frontmatter')
-}
 
 const manifest = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], tarOptions))
 const patch = execFileSync('tar', ['-xOf', archive, 'package/cordis.patch.yml'], tarOptions)

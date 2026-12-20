@@ -1,6 +1,6 @@
 # 安装与更新
 
-把发布包交给 dsh，然后说：
+先在 dsh 的插件页面安装艾米网络，再说：
 
 > 安装并配置艾米网络，按安装流程完成模型检查、邮箱授权、工作区配置和联系人设置。
 
@@ -26,16 +26,15 @@ dsh plugin --profile "$DSH_PROFILE" list
 
 艾米网络沿用当前 dsh profile 的模型，不单独配置模型。若模型还不能正常回答，先完成 dsh 的模型登录和选择。
 
-将 archive 换成已校验的发布包绝对路径。脚本读取目标 dsh 版本，通过 `dsh plugin --profile` 安装并核对文件。多实例环境用 `DSH_BIN` 指向目标 dsh 可执行文件。
+使用 dsh 官方插件管理流程从 npm 安装。命令行安装时运行：
 
 ```sh
-archive=/absolute/path/to/ami-dsh-ami-bundle.tgz
-installer=$(mktemp -d)/install.mjs
-tar -xOf "$archive" package/skills/ami-install/dsh-host-compat.mjs > "$installer"
-node "$installer" "$archive"
+dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle
 ```
 
-不要使用 npm、pnpm 或手工复制源码安装插件。
+也可以打开 dsh 的“插件”页面，在安装源选择 npm 官方源，在包名框输入 `@ami/dsh-ami-bundle`，点击安装并启用。安装完成后重载 dsh。
+
+插件加载后，再向 dsh 发送下面的配置指令。配置流程会继续完成模型检查、邮箱授权、工作区设置和联系人权限，不需要用户手工编辑 profile 文件。
 
 安装流程会完成邮箱授权和连接验证：
 
@@ -52,11 +51,15 @@ node "$installer" "$archive"
 
 安装完成后重启目标 dsh，确认模型、邮箱连接、艾米网络面板和测试任务回执正常。
 
-默认 `inboundContactPolicy` 为 `contacts`。需要把某个实例作为外部链路测试入口时，在该实例的插件配置中设置 `inboundContactPolicy: welcome`；普通实例保持默认值。
+“仅收件默认回复”留空表示不自动回复。需要把某个实例作为外部链路测试入口时，在插件设置中填写欢迎语；普通实例保持为空。
 
 ## 更新
 
-使用原来的 `DSH_HOME`、profile、邮箱、工作区和凭据存储，用新包重复上面的安装命令。
+使用原来的 `DSH_HOME`、profile、邮箱、工作区和凭据存储，运行：
+
+```sh
+dsh plugin --profile "$DSH_PROFILE" add @ami/dsh-ami-bundle@latest
+```
 
 更新前确认启动环境使用原来的 `DSH_HOME`、`DSH_PROFILE` 和邮箱凭据引用。不要删除或重建原 profile，不要删除邮箱凭据、个人记忆、任务记录、session 或联系人列表。
 
