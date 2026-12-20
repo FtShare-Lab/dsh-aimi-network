@@ -12,7 +12,7 @@ dsh --version
 dsh plugin --profile "$DSH_PROFILE" list
 ```
 
-按[安装与更新](aimi2-ai-install-guide.md)运行包内脚本。脚本识别 0.2.x、2.x、0.3.x 和 3.x，将发布包按内容摘要保存到目标实例，调用宿主插件命令，再核对前后端文件。
+按[安装与更新](aimi-network-ai-install-guide.md)运行包内脚本。脚本识别 0.2.x、2.x、0.3.x 和 3.x，将发布包按内容摘要保存到目标实例，调用宿主插件命令，再核对前后端文件。
 
 使用原来的 `DSH_HOME` 和 profile 安装发布包。升级宿主 dsh 时保留原数据目录，插件会继续读取邮箱凭据、联系人、任务历史和 session。
 
