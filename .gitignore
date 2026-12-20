@@ -4,9 +4,7 @@ vendor/aamp/packages/sdks/nodejs/dist/
 *.log
 .env
 
-# Test code and development-only documentation
-**/test/
-**/tests/
+# Development-only documentation
 **/dev-docs/
 __pycache__/
 *.py[cod]
