@@ -17,6 +17,7 @@ publish_dsh_release:
     - corepack prepare pnpm@11.28.5 --activate
     - pnpm install --frozen-lockfile
   script:
+    - npm run build:aamp
     - npm run typecheck
     - npm test
     - npm run pack:release
