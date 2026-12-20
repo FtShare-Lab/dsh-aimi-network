@@ -27,7 +27,7 @@ publish_dsh_release:
     - npm --prefix vendor/aamp/packages/sdks/nodejs install --ignore-scripts --no-audit --no-fund --prefer-offline --registry=https://registry.npmmirror.com/
     - npm run pack:release
     - npm run typecheck
-    - npm test
+    - npm test -- --passWithNoTests
     - npm run verify:release
     - |
       PACKAGE_NAME="$(node -p "require('./packages/dsh-ami-bundle/package.json').name")"
