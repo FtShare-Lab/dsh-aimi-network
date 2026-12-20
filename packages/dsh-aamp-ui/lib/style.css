@@ -143,6 +143,7 @@
 
 .w_QmIa_settingsGrid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 15px 18px;
   display: grid;
 }
@@ -330,6 +331,12 @@
 
 .w_QmIa_uiButtonPrimary {
   background: var(--dsw-alias-button-primary-fill, #2563eb);
+  color: var(--dsw-alias-label-primary-foreground, #fff);
+  border-color: #0000;
+}
+
+.w_QmIa_uiButtonPrimary:hover {
+  background: color-mix(in srgb, var(--dsw-alias-button-primary-fill, #2563eb) 86%, #000);
   color: var(--dsw-alias-label-primary-foreground, #fff);
   border-color: #0000;
 }

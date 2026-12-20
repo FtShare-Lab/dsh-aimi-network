@@ -15,7 +15,7 @@
 .taskActions { display: flex; align-items: center; gap: 8px; }
 .settingsPanel { display: grid; min-height: 0; flex: 1; align-content: start; gap: 18px; overflow: auto; padding: 22px; }
 .settingsHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.settingsGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px 18px; }
+.settingsGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 15px 18px; }
 .rangeRow { display: flex; align-items: center; gap: 10px; }
 .rangeRow .input { flex: 1; }
 .settingsAdvanced { padding: 14px 0 0; border-top: 1px solid var(--dsw-alias-divider-default); }
@@ -45,6 +45,7 @@
 .uiButton:hover { background: var(--dsw-alias-bg-layer-2, #f3f4f6); }
 .uiButton:disabled { opacity: .55; cursor: default; }
 .uiButtonPrimary { border-color: transparent; background: var(--dsw-alias-button-primary-fill, #2563eb); color: var(--dsw-alias-label-primary-foreground, #ffffff); }
+.uiButtonPrimary:hover { border-color: transparent; background: color-mix(in srgb, var(--dsw-alias-button-primary-fill, #2563eb) 86%, #000); color: var(--dsw-alias-label-primary-foreground, #ffffff); }
 .uiButtonSmall { min-height: 30px; padding: 5px 10px; font-size: 12px; }
 .uiTag { display: inline-flex; align-items: center; min-height: 22px; padding: 2px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
 .uiTag_neutral { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-text-secondary); }
