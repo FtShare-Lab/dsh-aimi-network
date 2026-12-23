@@ -3,6 +3,8 @@ vendor/aamp/packages/sdks/nodejs/node_modules/
 vendor/aamp/packages/sdks/nodejs/dist/
 *.log
 .env
+dist/*.tgz
+dist/*.sha256
 
 # Development-only documentation
 **/dev-docs/

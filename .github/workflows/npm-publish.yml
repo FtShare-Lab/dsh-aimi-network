@@ -1,0 +1,62 @@
+name: Test and publish npm package
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source and AAMP SDK
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org/
+
+      - name: Set up pnpm
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.28.5 --activate
+
+      - name: Install project dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install AAMP SDK dependencies
+        run: npm --prefix vendor/aamp/packages/sdks/nodejs install --ignore-scripts --no-audit --no-fund --prefer-offline --registry=https://registry.npmmirror.com/
+
+      - name: Build release package
+        run: npm run pack:release
+
+      - name: Run release checks
+        run: |
+          npm run typecheck
+          npm test
+          npm run verify:release
+
+      - name: Check npm version
+        shell: bash
+        run: |
+          package_name="$(node -p "require('./packages/dsh-ami-bundle/package.json').name")"
+          package_version="$(node -p "require('./packages/dsh-ami-bundle/package.json').version")"
+          if npm view "${package_name}@${package_version}" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
+            echo "${package_name}@${package_version} already exists on npm; increase the package version before publishing."
+            exit 1
+          fi
+
+      - name: Publish package
+        working-directory: packages/dsh-ami-bundle
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --registry=https://registry.npmjs.org/

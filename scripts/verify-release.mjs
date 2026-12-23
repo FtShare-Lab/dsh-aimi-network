@@ -33,6 +33,7 @@ const required = [
   'package/docs/aimi-network-permissions-guide.md',
   'package/docs/aimi-network-group-protocol.md',
   'package/docs/aimi-network-dsh-compatibility.md',
+  'package/LICENSE',
   'package/docs/LICENSE',
   'package/docs/NOTICE.md',
   'package/skills/ami-collaboration/SKILL.md',

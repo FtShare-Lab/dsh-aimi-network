@@ -154,6 +154,7 @@ window.__ModuleLoader__.load({
 			"settingsAdvanced": "w_QmIa_settingsAdvanced",
 			"settingsButton": "w_QmIa_settingsButton",
 			"settingsField": "w_QmIa_settingsField",
+			"settingsFieldWide": "w_QmIa_settingsFieldWide",
 			"settingsForm": "w_QmIa_settingsForm",
 			"settingsGrid": "w_QmIa_settingsGrid",
 			"settingsHeader": "w_QmIa_settingsHeader",
@@ -1264,7 +1265,7 @@ window.__ModuleLoader__.load({
 								})]
 							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-								className: AampBody_module_default.label,
+								className: `${AampBody_module_default.label} ${AampBody_module_default.settingsFieldWide}`,
 								children: [t("agentInitiative"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 									className: AampBody_module_default.rangeRow,
 									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
@@ -1281,7 +1282,7 @@ window.__ModuleLoader__.load({
 								})]
 							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-								className: AampBody_module_default.label,
+								className: `${AampBody_module_default.label} ${AampBody_module_default.settingsFieldWide}`,
 								children: [t("defaultReply"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
 									className: AampBody_module_default.textarea,
 									value: defaultReply,

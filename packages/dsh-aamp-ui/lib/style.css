@@ -148,14 +148,30 @@
   display: grid;
 }
 
+.w_QmIa_settingsFieldWide {
+  grid-column: 1 / -1;
+}
+
 .w_QmIa_rangeRow {
+  box-sizing: border-box;
   align-items: center;
   gap: 10px;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
 }
 
 .w_QmIa_rangeRow .w_QmIa_input {
-  flex: 1;
+  flex: 0 220px;
+  width: 220px;
+  min-width: 0;
+  max-width: calc(100% - 1.5em - 10px);
+}
+
+.w_QmIa_rangeRow > strong {
+  text-align: right;
+  flex: 0 0 1.5em;
 }
 
 .w_QmIa_settingsAdvanced {
@@ -308,20 +324,21 @@
 
 .w_QmIa_uiButton {
   border: 1px solid var(--dsw-alias-divider-default, #d1d5db);
-  background: var(--dsw-alias-bg-layer-1, #fff);
-  min-height: 34px;
-  color: var(--dsw-alias-label-primary, #1f2937);
   cursor: pointer;
   border-radius: 8px;
   justify-content: center;
   align-items: center;
   gap: 6px;
+  min-height: 34px;
   padding: 7px 12px;
   display: inline-flex;
+  background: var(--dsw-alias-bg-layer-1, #fff) !important;
+  color: var(--dsw-alias-label-primary, #1f2937) !important;
 }
 
-.w_QmIa_uiButton:hover {
-  background: var(--dsw-alias-bg-layer-2, #f3f4f6);
+.w_QmIa_uiButton:hover, .w_QmIa_uiButton:focus-visible {
+  background: var(--dsw-alias-bg-layer-2, #f3f4f6) !important;
+  color: var(--dsw-alias-label-primary, #1f2937) !important;
 }
 
 .w_QmIa_uiButton:disabled {
@@ -330,15 +347,17 @@
 }
 
 .w_QmIa_uiButtonPrimary {
-  background: var(--dsw-alias-button-primary-fill, #2563eb);
-  color: var(--dsw-alias-label-primary-foreground, #fff);
-  border-color: #0000;
+  transition: background-color .12s, box-shadow .12s;
+  background: var(--dsw-alias-button-primary-fill, #2563eb) !important;
+  color: #fff !important;
+  border-color: #0000 !important;
 }
 
-.w_QmIa_uiButtonPrimary:hover {
-  background: color-mix(in srgb, var(--dsw-alias-button-primary-fill, #2563eb) 86%, #000);
-  color: var(--dsw-alias-label-primary-foreground, #fff);
-  border-color: #0000;
+.w_QmIa_uiButtonPrimary:hover, .w_QmIa_uiButtonPrimary:focus-visible {
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--dsw-alias-button-primary-fill, #2563eb) 28%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-button-primary-fill, #2563eb) 82%, #fff) !important;
+  color: #fff !important;
+  border-color: #0000 !important;
 }
 
 .w_QmIa_uiButtonSmall {
