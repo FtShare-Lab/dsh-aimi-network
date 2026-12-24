@@ -21063,6 +21063,7 @@ const groupSchema = object({
 	ownerPublicKey: nonEmpty.optional(),
 	signingPrivateKey: nonEmpty.optional(),
 	signingPublicKey: nonEmpty.optional(),
+	workspacePath: string().optional(),
 	state: _enum([
 		"pending",
 		"active",
@@ -91584,6 +91585,10 @@ function channelKeyFor(peer, title, sessionKey, groupId) {
 	if (normalizedSessionKey) return `${prefix}peer:${normalizedPeer}:session:${normalizedSessionKey}`;
 	return `${prefix}peer:${normalizedPeer}:subject:${normalizeSubject(title) || "aamp task"}`;
 }
+const AMI_GROUP_ID_CONTEXT = "ami.groupId";
+function taskGroupId(task) {
+	return task.dispatchContext?.[AMI_GROUP_ID_CONTEXT]?.trim() || void 0;
+}
 /**
 * Resolve a task to an existing local conversation line.
 *
@@ -91918,11 +91923,18 @@ var DshAampAdapter = class extends Service {
 		if (attachmentSize(input.attachments) > this.config.maxAttachmentBytes) throw new Error(`AAMP attachments exceed ${this.config.maxAttachmentBytes} bytes`);
 		const attachmentRecords = input.attachments?.map(attachmentView);
 		const groupResolver = this.groupDirectoryConfigured() ? this.groupResolver : void 0;
-		const requestedRecipients = [...new Set([...input.recipients ?? [], ...input.to ? [input.to] : []].map((recipient) => recipient.trim().toLowerCase()).filter(Boolean))];
+		const requestedGroupId = input.groupId?.trim() || void 0;
+		const localGroupRecipients = requestedGroupId && groupResolver === void 0 ? this.groupRecord(requestedGroupId).members.filter((member) => member.status === "active").map((member) => member.email) : [];
+		const requestedRecipients = [...new Set([
+			...input.recipients ?? [],
+			...input.to ? [input.to] : [],
+			...input.recipients?.length || input.to ? [] : localGroupRecipients
+		].map((recipient) => recipient.trim().toLowerCase()).filter(Boolean))];
 		const recipients = groupResolver === void 0 ? requestedRecipients : await groupResolver.expandRecipients(requestedRecipients);
 		if (recipients.length === 0) throw new Error("At least one recipient mailbox is required");
 		for (const recipient of recipients) if (!/^[^\s@]+@[^\s@]+$/.test(recipient)) throw new Error(`AAMP recipient must be a full mailbox address, got ${JSON.stringify(recipient)}`);
 		const groupContexts = groupResolver === void 0 ? recipients.map((recipient) => this.localGroupContext(recipient)) : await Promise.all(recipients.map((recipient) => groupResolver.exchangeContext(email, recipient)));
+		const selectedGroupContexts = requestedGroupId === void 0 ? groupContexts : groupContexts.map((context) => this.selectGroupContext(context, requestedGroupId));
 		const planned = planBodyDelivery(input.bodyText);
 		if (planned.mode === "rejected") throw new Error(planned.error);
 		if (planned.mode === "parts" && (input.attachments?.length ?? 0) > 0) throw new Error("AAMP cannot attach files to a body that already exceeds the single-message limit. The message was not sent.");
@@ -91940,7 +91952,7 @@ var DshAampAdapter = class extends Service {
 			email,
 			title,
 			recipients,
-			groupContexts,
+			groupContexts: selectedGroupContexts,
 			bodies,
 			origin,
 			...attachmentRecords ? { attachmentRecords } : {},
@@ -91953,8 +91965,8 @@ var DshAampAdapter = class extends Service {
 		const receipts = [];
 		for (const [recipientIndex, recipient] of recipients.entries()) {
 			const groupContext = groupContexts[recipientIndex];
-			const sessionWorkspace = sessionId === void 0 ? void 0 : this.ctx.sessions.get(brandString(sessionId))?.header.cwd;
-			const workspacePath = input.workspacePath?.trim() || sessionWorkspace || await this.defaultWorkspacePath();
+			const groupId = groupContext.groupIds[0];
+			const boundGroupId = input.groupId?.trim() || void 0;
 			const relatedThread = this.findThread({
 				taskId: input.taskId ?? "",
 				from: recipient,
@@ -91962,13 +91974,16 @@ var DshAampAdapter = class extends Service {
 				...input.sessionKey ? { sessionKey: input.sessionKey } : {},
 				title,
 				bodyText: input.bodyText
-			}, groupContext.groupIds[0]);
+			}, groupId);
+			const sessionWorkspace = sessionId === void 0 ? void 0 : this.ctx.sessions.get(brandString(sessionId))?.header.cwd;
+			const groupWorkspace = boundGroupId === void 0 ? void 0 : await this.groupWorkspacePath(boundGroupId);
+			const workspacePath = boundGroupId !== void 0 ? relatedThread?.workspacePath || groupWorkspace || await this.defaultWorkspacePath() : input.workspacePath?.trim() || sessionWorkspace || await this.defaultWorkspacePath();
 			const effectiveSessionKey = input.sessionKey?.trim() || relatedThread?.sessionKey;
 			const channel = relatedThread === void 0 ? await this.ensureChannel({
 				peer: recipient,
 				title,
 				workspacePath,
-				groupId: groupContext.groupIds[0],
+				groupId,
 				...effectiveSessionKey ? { sessionKey: effectiveSessionKey } : {}
 			}) : await this.ensureChannelForThread(relatedThread, workspacePath);
 			const effectiveParentTaskId = input.parentTaskId?.trim() || (input.taskId === void 0 ? relatedThread?.taskId : void 0);
@@ -91981,6 +91996,7 @@ var DshAampAdapter = class extends Service {
 				if (input.taskId !== void 0) taskOptions.taskId = input.taskId;
 				if (effectiveSessionKey !== void 0) taskOptions.sessionKey = effectiveSessionKey;
 				if (effectiveParentTaskId !== void 0) taskOptions.parentTaskId = effectiveParentTaskId;
+				if (boundGroupId !== void 0) taskOptions.dispatchContext = { [AMI_GROUP_ID_CONTEXT]: boundGroupId };
 				if (input.attachments !== void 0) taskOptions.attachments = input.attachments;
 				let receipt;
 				try {
@@ -91996,7 +92012,7 @@ var DshAampAdapter = class extends Service {
 				const timestamp = now();
 				await this.deliveries().put(receipt.messageId, {
 					ownerEmail: email,
-					groupId: groupContext.groupIds[0],
+					...groupId ? { groupId } : {},
 					messageId: receipt.messageId,
 					taskId: receipt.taskId,
 					...effectiveParentTaskId ? { parentTaskId: effectiveParentTaskId } : {},
@@ -92017,7 +92033,7 @@ var DshAampAdapter = class extends Service {
 				});
 				await this.threads().put(receipt.taskId, {
 					ownerEmail: email,
-					groupId: groupContext.groupIds[0],
+					...groupId ? { groupId } : {},
 					taskId: receipt.taskId,
 					...effectiveParentTaskId ? { parentTaskId: effectiveParentTaskId } : {},
 					channelId: channel.channelId,
@@ -92250,6 +92266,7 @@ var DshAampAdapter = class extends Service {
 			to: original.to,
 			title: original.title ?? taskId,
 			bodyText: original.bodyText ?? "",
+			...original.groupId ? { groupId: original.groupId } : {},
 			...attachments?.length ? { attachments } : {}
 		}, this.threads().get(taskId)?.sessionId);
 	}
@@ -92265,6 +92282,7 @@ var DshAampAdapter = class extends Service {
 			taskId,
 			messageId: original.messageId,
 			intent: "task.dispatch",
+			...original.groupId ? { dispatchContext: { [AMI_GROUP_ID_CONTEXT]: original.groupId } } : {},
 			title: original.title ?? taskId,
 			priority: "normal",
 			subject: original.title ?? taskId,
@@ -93725,6 +93743,7 @@ var DshAampAdapter = class extends Service {
 			localRole: group.localRole,
 			version: group.version,
 			state: group.state,
+			...group.workspacePath ? { workspacePath: group.workspacePath } : {},
 			members: activeMembers(group.members).map((member) => ({
 				...member,
 				contactPermission: this.contactPermission(member.email) ?? "none"
@@ -93794,6 +93813,52 @@ var DshAampAdapter = class extends Service {
 		const group = this.groups().get(this.groupKey(groupId));
 		if (group === void 0) throw new Error(`群组不存在：${groupId}`);
 		return group;
+	}
+	async groupWorkspacePath(groupId) {
+		if (this.domain === void 0) return void 0;
+		const configured = this.groups().get(this.groupKey(groupId))?.workspacePath?.trim();
+		if (!configured) return void 0;
+		return (await this.ctx.workspaceRegistry.resolveByPath(configured) ?? await this.ctx.workspaceRegistry.create(configured, "艾米网络群组")).path;
+	}
+	selectGroupContext(context, groupId) {
+		const group = groupId.trim();
+		const index = context.groupIds.indexOf(group);
+		if (index < 0) throw new GroupAccessDeniedError(`当前联系人不属于群组：${group}`);
+		return {
+			...context,
+			groupIds: [group],
+			groupNames: [context.groupNames[index] ?? group],
+			targetGroupId: group,
+			memoryAuthorized: true,
+			resolvedAt: now()
+		};
+	}
+	async setGroupWorkspace(groupId, value) {
+		await this.startPromise;
+		const group = this.groupRecord(groupId);
+		if (group.state !== "active" && group.state !== "pending") throw new Error("当前群组状态不支持绑定工作目录");
+		const rawPath = value.trim();
+		if (!rawPath) {
+			const { workspacePath: _workspacePath, ...withoutWorkspace } = group;
+			const next = {
+				...withoutWorkspace,
+				updatedAt: now()
+			};
+			await this.groups().put(this.groupKey(group.groupId), next);
+			return this.groupView(next);
+		}
+		if (!isAbsolute(rawPath)) throw new Error("群组工作目录必须是绝对路径");
+		const workspacePath = resolve(rawPath);
+		await mkdir(workspacePath, { recursive: true });
+		if (!(await stat(workspacePath)).isDirectory()) throw new Error("群组工作目录不是目录");
+		const workspace = await this.ctx.workspaceRegistry.resolveByPath(workspacePath) ?? await this.ctx.workspaceRegistry.create(workspacePath, "艾米网络群组");
+		const next = {
+			...group,
+			workspacePath: workspace.path,
+			updatedAt: now()
+		};
+		await this.groups().put(this.groupKey(group.groupId), next);
+		return this.groupView(next);
 	}
 	localActiveGroups() {
 		const owner = this.ownerEmail();
@@ -93897,7 +93962,8 @@ var DshAampAdapter = class extends Service {
 			ownerPublicKey: invite.ownerPublicKey,
 			state: "pending",
 			createdAt: existing?.createdAt ?? timestamp,
-			updatedAt: timestamp
+			updatedAt: timestamp,
+			...existing?.workspacePath ? { workspacePath: existing.workspacePath } : {}
 		};
 		await this.sendGroupEnvelope(invite.groupOwnerEmail, {
 			operation: "accept",
@@ -94204,7 +94270,8 @@ var DshAampAdapter = class extends Service {
 						ownerPublicKey: envelope.ownerPublicKey,
 						state: "active",
 						createdAt: current.createdAt,
-						updatedAt: now()
+						updatedAt: now(),
+						...current.workspacePath ? { workspacePath: current.workspacePath } : {}
 					};
 					for (const member of activeMembers(envelope.members)) await this.ensureReceiveContact(member.email);
 					await this.groups().put(this.groupKey(envelope.groupId, owner), group);
@@ -94987,8 +95054,10 @@ var DshAampAdapter = class extends Service {
 			return;
 		}
 		if (this.hasDeliveredInboundDispatch(task.taskId)) return;
+		const explicitGroupId = taskGroupId(task);
 		if (this.contactPermission(task.from, task) !== "execute") {
-			await this.recordReceiveOnlyDispatch(task);
+			if (explicitGroupId !== void 0 && await this.authorizeInboundDispatch(task, false) === void 0) return;
+			await this.recordReceiveOnlyDispatch(task, explicitGroupId);
 			return;
 		}
 		const active = this.activeDispatches.get(task.messageId);
@@ -95060,13 +95129,14 @@ var DshAampAdapter = class extends Service {
 			updatedAt: now()
 		});
 	}
-	async recordReceiveOnlyDispatch(task) {
+	async recordReceiveOnlyDispatch(task, groupId) {
 		const inboundKey = this.deliveryKey(task.messageId, "inbox");
 		if (this.deliveries().get(inboundKey) !== void 0) return;
 		const timestamp = eventTimestamp(task);
 		const attachments = await this.inboxAttachments(task.attachments, task.messageId);
 		await this.deliveries().put(inboundKey, {
 			...this.ownerEmail() ? { ownerEmail: this.ownerEmail() } : {},
+			...groupId ? { groupId } : {},
 			messageId: task.messageId,
 			taskId: task.taskId,
 			intent: task.intent,
@@ -95153,23 +95223,31 @@ var DshAampAdapter = class extends Service {
 		if (taskId) this.ackClaims().add(taskId);
 		return true;
 	}
-	async authorizeInboundDispatch(task) {
-		if (!this.senderIsAllowed(task.from, task)) {
+	async authorizeInboundDispatch(task, requireExecution = true) {
+		if (requireExecution && !this.senderIsAllowed(task.from, task)) {
 			this.ctx.logger.warn(`aamp: rejected inbound task ${task.taskId} from ${normalizeMailbox(task.from)}; sender is not on the local allowlist`);
 			return;
 		}
 		const groupResolver = this.groupDirectoryConfigured() ? this.groupResolver : void 0;
-		if (groupResolver === void 0) {
-			if (this.groupDirectoryRequired()) return void 0;
-			return this.localGroupContext(task.from);
-		}
-		try {
-			return await groupResolver.exchangeContext(task.from, task.to);
-		} catch (error) {
+		const context = groupResolver === void 0 ? this.groupDirectoryRequired() ? void 0 : this.localGroupContext(task.from) : await groupResolver.exchangeContext(task.from, task.to).catch((error) => {
 			const message = error instanceof Error ? error.message : String(error);
 			this.ctx.logger.warn(`aamp: rejected inbound task ${task.taskId} before ACK: ${message}`);
+		});
+		if (context === void 0) return void 0;
+		const explicitGroupId = taskGroupId(task);
+		if (explicitGroupId === void 0) return context;
+		if (!context.groupIds.includes(explicitGroupId)) {
+			this.ctx.logger.warn(`aamp: rejected inbound task ${task.taskId}; sender is not an active member of group ${explicitGroupId}`);
 			return;
 		}
+		const selected = context.groupIds.indexOf(explicitGroupId);
+		return {
+			...context,
+			groupIds: [explicitGroupId],
+			groupNames: [context.groupNames[selected] ?? explicitGroupId],
+			targetGroupId: explicitGroupId,
+			resolvedAt: now()
+		};
 	}
 	async sendValidatedDispatchAck(task) {
 		if (this.historicalAckSuppressions > 0 || this.hasDispatchReceipt(task.taskId)) return;
@@ -95336,6 +95414,7 @@ var DshAampAdapter = class extends Service {
 			protocolVersion: task.protocolVersion,
 			intent: "task.dispatch",
 			taskId: canonical.record.taskId,
+			...task.dispatchContext ? { dispatchContext: task.dispatchContext } : {},
 			...task.sessionKey ? { sessionKey: task.sessionKey } : {},
 			title: canonical.record.title || task.title,
 			priority: task.priority,
@@ -95385,7 +95464,9 @@ var DshAampAdapter = class extends Service {
 		const attachments = persistedAttachments ?? (task.attachments?.length ? await downloadReceivedAttachments(this.requireClient(), task.attachments, task.taskId, this.config.maxAttachmentBytes) : []);
 		const thread = this.findThread(task, groupContext.groupIds[0]);
 		const title = task.title || task.subject || thread?.title || `AAMP ${task.taskId}`;
-		const workspacePath = thread?.workspacePath ?? await this.defaultWorkspacePath();
+		const boundGroupId = taskGroupId(task);
+		const groupWorkspace = boundGroupId === void 0 ? void 0 : await this.groupWorkspacePath(boundGroupId);
+		const workspacePath = thread?.workspacePath ?? groupWorkspace ?? await this.defaultWorkspacePath();
 		const sessionKey = task.sessionKey ?? thread?.sessionKey;
 		if (!this.senderIsAllowed(task.from, task)) return;
 		const channel = this.domain === void 0 ? {
@@ -95735,8 +95816,10 @@ var DshAampAdapter = class extends Service {
 	}
 	async createSession(task) {
 		const title = task.title || task.subject || `AAMP ${task.taskId}`;
-		const workspacePath = await this.defaultWorkspacePath();
-		const groupId = (this.groupDirectoryConfigured() ? await this.groupResolver.resolve(task.to).catch(() => void 0) : this.localGroupContext(task.from))?.groupIds[0];
+		const groupContext = this.groupDirectoryConfigured() ? await this.groupResolver.resolve(task.to).catch(() => void 0) : this.localGroupContext(task.from);
+		const groupId = taskGroupId(task) ?? groupContext?.groupIds[0];
+		const boundGroupId = taskGroupId(task);
+		const workspacePath = (boundGroupId ? await this.groupWorkspacePath(boundGroupId) : void 0) ?? await this.defaultWorkspacePath();
 		if (this.domain === void 0) {
 			const sessionId = await this.createSessionForPeer(title, workspacePath);
 			await this.threads().put(task.taskId, {
@@ -95826,6 +95909,10 @@ var DshAampAdapter = class extends Service {
 					required: true,
 					description: "Task instructions or question. One message carries at most 200000 UTF-8 bytes. Longer text is split into ordered AAMP-PART messages and assembled by the receiving adapter. Above 16 parts the tool errors and sends nothing; it never truncates."
 				},
+				groupId: {
+					type: "string",
+					description: "Optional local group ID. It selects the group-bound workspace and is carried in the existing AAMP dispatch context."
+				},
 				sessionKey: {
 					type: "string",
 					description: "Optional stable AAMP conversation key."
@@ -95857,6 +95944,7 @@ var DshAampAdapter = class extends Service {
 					...args.recipients ? { recipients: args.recipients } : {},
 					title: args.title,
 					bodyText: args.bodyText,
+					...args.groupId ? { groupId: args.groupId } : {},
 					...args.sessionKey ? { sessionKey: args.sessionKey } : {},
 					...args.parentTaskId ? { parentTaskId: args.parentTaskId } : {},
 					origin,
@@ -96567,6 +96655,13 @@ var DshAampAdapter = class extends Service {
 						writeJson(res, 200, { group: await this.inviteGroupMember(decodeURIComponent(groupInviteMatch[1] ?? ""), requiredString(body.email, "email")) });
 						return;
 					}
+					const groupWorkspaceMatch = /^\/api\/ami\/aamp\/groups\/([^/]+)\/workspace$/.exec(url.pathname);
+					if (groupWorkspaceMatch && req.method === "PUT") {
+						const body = await readJson(req);
+						if (typeof body.path !== "string") throw new Error("path must be a string");
+						writeJson(res, 200, { group: await this.setGroupWorkspace(decodeURIComponent(groupWorkspaceMatch[1] ?? ""), body.path) });
+						return;
+					}
 					const groupMemberMatch = /^\/api\/ami\/aamp\/groups\/([^/]+)\/members\/([^/]+)$/.exec(url.pathname);
 					if (groupMemberMatch && req.method === "DELETE") {
 						writeJson(res, 200, { group: await this.removeGroupMember(decodeURIComponent(groupMemberMatch[1] ?? ""), decodeURIComponent(groupMemberMatch[2] ?? "")) });
@@ -96844,6 +96939,7 @@ var DshAampAdapter = class extends Service {
 							...typeof body.taskId === "string" && body.taskId.trim() ? { taskId: body.taskId.trim() } : {},
 							...typeof body.parentTaskId === "string" && body.parentTaskId.trim() ? { parentTaskId: body.parentTaskId.trim() } : {},
 							...typeof body.sessionKey === "string" && body.sessionKey.trim() ? { sessionKey: body.sessionKey.trim() } : {},
+							...typeof body.groupId === "string" && body.groupId.trim() ? { groupId: body.groupId.trim() } : {},
 							...typeof body.workspacePath === "string" && body.workspacePath.trim() ? { workspacePath: body.workspacePath.trim() } : {},
 							...attachments?.length ? { attachments } : {}
 						});

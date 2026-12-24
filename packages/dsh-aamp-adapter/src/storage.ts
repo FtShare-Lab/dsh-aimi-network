@@ -155,6 +155,8 @@ export const groupSchema = z.object({
   ownerPublicKey: nonEmpty.optional(),
   signingPrivateKey: nonEmpty.optional(),
   signingPublicKey: nonEmpty.optional(),
+  // Local-only. Never include this path in a group-control mail or roster.
+  workspacePath: z.string().optional(),
   state: z.enum(['pending', 'active', 'left', 'removed', 'dissolved']),
   createdAt: nonEmpty,
   updatedAt: nonEmpty,

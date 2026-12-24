@@ -68,6 +68,8 @@ export interface SendTaskInput {
   taskId?: string
   parentTaskId?: string
   sessionKey?: string
+  /** Local group scope carried in the existing AAMP dispatchContext header. */
+  groupId?: string
   workspacePath?: string
   attachments?: AampAttachment[]
   origin?: OutboundOrigin

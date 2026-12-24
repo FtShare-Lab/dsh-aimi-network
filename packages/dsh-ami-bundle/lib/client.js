@@ -461,8 +461,8 @@ window.__ModuleLoader__.load({
 		function attachmentPaths(value) {
 			return value.split(/\r?\n/).map((path) => path.trim()).filter(Boolean);
 		}
-		function NewTask({ t, initial, workspaces, defaultWorkspacePath, onCancel, onSent, onPending }) {
-			const initialWorkspacePath = initial?.workspacePath ?? defaultWorkspacePath;
+		function NewTask({ t, initial, workspaces, onCancel, onSent, onPending }) {
+			const initialWorkspacePath = initial?.workspacePath;
 			const [draft, setDraft] = (0, react.useState)(() => ({
 				to: initial?.to ?? "",
 				title: initial?.title ?? "",
@@ -563,13 +563,20 @@ window.__ModuleLoader__.load({
 							className: AampBody_module_default.label,
 							children: [t("groupRecipient"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
 								className: AampBody_module_default.input,
-								value: "",
+								value: draft.groupId ?? "",
 								onChange: (event) => {
 									const group = groups.find((item) => item.groupId === event.target.value);
-									if (!group) return;
+									if (!group) {
+										setDraft({
+											...draft,
+											groupId: void 0
+										});
+										return;
+									}
 									const members = group.members.filter((member) => member.status === "active").map((member) => member.email);
 									setDraft({
 										...draft,
+										groupId: group.groupId,
 										to: [.../* @__PURE__ */ new Set([...parseRecipients(draft.to), ...members])].join(", ")
 									});
 								},
@@ -2015,7 +2022,7 @@ window.__ModuleLoader__.load({
 				})]
 			});
 		}
-		function ContactsPanel({ t }) {
+		function ContactsPanel({ t, workspaces }) {
 			const [contacts, setContacts] = (0, react.useState)([]);
 			const [groups, setGroups] = (0, react.useState)([]);
 			const [invites, setInvites] = (0, react.useState)([]);
@@ -2023,6 +2030,7 @@ window.__ModuleLoader__.load({
 			const [profileDrafts, setProfileDrafts] = (0, react.useState)({});
 			const [profileLoading, setProfileLoading] = (0, react.useState)(/* @__PURE__ */ new Set());
 			const [profileSaving, setProfileSaving] = (0, react.useState)(/* @__PURE__ */ new Set());
+			const [workspaceDrafts, setWorkspaceDrafts] = (0, react.useState)({});
 			const [contactEmail, setContactEmail] = (0, react.useState)("");
 			const [contactPermission, setContactPermission] = (0, react.useState)("receive");
 			const [groupName, setGroupName] = (0, react.useState)("");
@@ -2130,6 +2138,12 @@ window.__ModuleLoader__.load({
 						return next;
 					});
 				}
+			};
+			const saveGroupWorkspace = async (groupId, path) => {
+				await mutate(() => api(`/api/ami/aamp/groups/${encodeURIComponent(groupId)}/workspace`, {
+					method: "PUT",
+					body: JSON.stringify({ path })
+				}));
 			};
 			const addContact = async () => {
 				if (!contactEmail.trim()) return;
@@ -2382,6 +2396,7 @@ window.__ModuleLoader__.load({
 								const open = expanded.has(group.groupId);
 								const loadingProfile = profileLoading.has(group.groupId);
 								const savingProfile = profileSaving.has(group.groupId);
+								const workspaceValue = workspaceDrafts[group.groupId] ?? group.workspacePath ?? "";
 								return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
 									className: AampBody_module_default.groupCard,
 									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
@@ -2410,6 +2425,69 @@ window.__ModuleLoader__.load({
 													t("groupId"),
 													": ",
 													group.groupId
+												]
+											}),
+											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+												className: AampBody_module_default.label,
+												children: [
+													/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("groupWorkspace") }),
+													/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+														className: AampBody_module_default.input,
+														value: workspaceValue,
+														disabled: busy,
+														onChange: (event) => {
+															setWorkspaceDrafts((current) => ({
+																...current,
+																[group.groupId]: event.target.value
+															}));
+														},
+														children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+															value: "",
+															children: t("groupWorkspaceDefault")
+														}), workspaces.map((workspace) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+															value: workspace.path,
+															children: [
+																workspace.title,
+																" · ",
+																workspace.path
+															]
+														}, workspace.id))]
+													}),
+													/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+														className: AampBody_module_default.input,
+														value: workspaceValue,
+														placeholder: t("groupWorkspacePlaceholder"),
+														disabled: busy,
+														onChange: (event) => {
+															setWorkspaceDrafts((current) => ({
+																...current,
+																[group.groupId]: event.target.value
+															}));
+														}
+													}),
+													/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+														className: AampBody_module_default.groupActions,
+														children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+															size: "sm",
+															variant: "primary",
+															disabled: busy,
+															onClick: () => {
+																saveGroupWorkspace(group.groupId, workspaceValue);
+															},
+															children: t("save")
+														}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+															size: "sm",
+															disabled: busy || !group.workspacePath,
+															onClick: () => {
+																setWorkspaceDrafts((current) => ({
+																	...current,
+																	[group.groupId]: ""
+																}));
+																saveGroupWorkspace(group.groupId, "");
+															},
+															children: t("groupWorkspaceClear")
+														})]
+													})
 												]
 											}),
 											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
@@ -2833,7 +2911,6 @@ window.__ModuleLoader__.load({
 						t,
 						initial: newTask,
 						workspaces,
-						defaultWorkspacePath: status?.workspacePath,
 						onCancel: () => {
 							setNewTask(void 0);
 						},
@@ -2884,7 +2961,10 @@ window.__ModuleLoader__.load({
 								setFolder(channel.folders.includes("inbox") ? "inbox" : "outbox");
 								setSelectedId(channel.channelId);
 							}
-						}) : activePage === "contacts" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ContactsPanel, { t }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Navigation, {
+						}) : activePage === "contacts" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ContactsPanel, {
+							t,
+							workspaces
+						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Navigation, {
 							folder,
 							filter,
 							channels,
@@ -3212,6 +3292,10 @@ window.__ModuleLoader__.load({
 			"remove": "移除",
 			"groupRecipient": "选择群组",
 			"groupRecipientPlaceholder": "选择后展开为成员邮箱",
+			"groupWorkspace": "群组工作目录",
+			"groupWorkspaceDefault": "未绑定，使用默认工作区",
+			"groupWorkspacePlaceholder": "输入本机绝对路径",
+			"groupWorkspaceClear": "解除绑定",
 			"passwordSet": "已配置密码",
 			"passwordUnset": "未配置密码",
 			"workspacePath": "授权工作区",
@@ -3445,6 +3529,10 @@ window.__ModuleLoader__.load({
 			"remove": "Remove",
 			"groupRecipient": "Choose group",
 			"groupRecipientPlaceholder": "Expand to member addresses",
+			"groupWorkspace": "Group workspace directory",
+			"groupWorkspaceDefault": "Unbound, use the default workspace",
+			"groupWorkspacePlaceholder": "Enter an absolute local path",
+			"groupWorkspaceClear": "Unbind",
 			"passwordSet": "Password configured",
 			"passwordUnset": "Password not configured",
 			"workspacePath": "Authorized workspace",
